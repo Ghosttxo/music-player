@@ -546,6 +546,10 @@ fun OfflineMusicApp() {
                     positionMs = positionMs,
                     durationMs = durationMs,
                     settings = settings,
+                    onUpdateSettings = {
+                        settings = it
+                        store.saveSettings(it)
+                    },
                     playlists = playlists,
                     sleepTimerRemainingMin = sleepTimerMinutes,
                     onSeek = { target ->
