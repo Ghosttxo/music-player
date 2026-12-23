@@ -817,7 +817,7 @@ fun HomeScreen(
                     contentPadding = PaddingValues(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    items(topPicks, key = { it.id }) { song ->
+                    items(topPicks, key = { it.id }, contentType = { "featured-song" }) { song ->
                         Box(
                             modifier = Modifier
                                 .width(268.dp)
@@ -892,7 +892,7 @@ fun HomeScreen(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
             }
-            items(recents, key = { "recent-${it.id}" }) { song ->
+            items(recents, key = { "recent-${it.id}" }, contentType = { "song-row" }) { song ->
                 Box(modifier = Modifier.padding(horizontal = 20.dp)) {
                     TrackListRow(
                         song = song,
@@ -920,7 +920,7 @@ fun HomeScreen(
                     contentPadding = PaddingValues(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    items(artists) { (artistName, tracks) ->
+                    items(artists, key = { it.key }, contentType = { "artist-card" }) { (artistName, tracks) ->
                         val palette = artistPalettes[Math.floorMod(artistName.hashCode(), artistPalettes.size)]
                         ArtistCard(
                             artistName = artistName,
@@ -952,7 +952,7 @@ fun HomeScreen(
                     contentPadding = PaddingValues(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    items(albums, key = { it.id }) { sample ->
+                    items(albums, key = { it.id }, contentType = { "album-card" }) { sample ->
                         val albumTracks = songs.filter { it.album == sample.album }
                         Column(
                             modifier = Modifier
@@ -1828,7 +1828,7 @@ fun SongsScreen(
                 )
             }
         } else {
-            items(visibleSongs, key = { it.id }) { song ->
+            items(visibleSongs, key = { it.id }, contentType = { "song-row" }) { song ->
                 Box(Modifier.padding(horizontal = 20.dp)) {
                     TrackListRow(
                         song = song,
@@ -1976,7 +1976,7 @@ fun SearchScreen(
         }
 
         LazyColumn(contentPadding = PaddingValues(bottom = bottomPad)) {
-            items(filtered, key = { it.id }) { song ->
+            items(filtered, key = { it.id }, contentType = { "song-row" }) { song ->
                 TrackListRow(
                     song = song,
                     isCurrent = currentSong?.id == song.id,
