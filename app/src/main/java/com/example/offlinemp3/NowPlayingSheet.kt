@@ -1036,6 +1036,11 @@ private fun OriginLevelBar(
 ) {
     val range = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.001f)
     val progress = ((value - valueRange.start) / range).coerceIn(0f, 1f)
+    val smoothProgress by animateFloatAsState(
+        targetValue = progress,
+        animationSpec = tween(durationMillis = 220),
+        label = "originLevelBarProgress"
+    )
     Canvas(
         modifier = modifier
             .height(28.dp)
@@ -1063,7 +1068,7 @@ private fun OriginLevelBar(
         drawRoundRect(
             color = Color.White,
             topLeft = androidx.compose.ui.geometry.Offset(0f, top),
-            size = androidx.compose.ui.geometry.Size(size.width * progress, trackHeight),
+            size = androidx.compose.ui.geometry.Size(size.width * smoothProgress, trackHeight),
             cornerRadius = radius
         )
     }
