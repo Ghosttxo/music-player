@@ -83,7 +83,8 @@ enum class FolderFilterMode {
 
 enum class AppTab(val label: String) {
     HOME("Home"),
-    LIBRARY("Songs"),
+    LIBRARY("Library"),
+    SONGS("Songs"),
     SEARCH("Search")
 }
 
