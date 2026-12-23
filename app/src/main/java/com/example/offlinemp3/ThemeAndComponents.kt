@@ -167,7 +167,7 @@ fun TrackListRow(
         ) {
             Box(
                 modifier = Modifier
-                    .size(64.dp)
+                    .size(72.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(SurfaceElevated)
             ) {
@@ -224,10 +224,10 @@ fun TrackListRow(
             if (onMoreClick != null) {
                 IconButton(onClick = onMoreClick) {
                     Icon(
-                        Icons.Rounded.MoreVert,
-                        contentDescription = "Options",
+                        Icons.Rounded.Close,
+                        contentDescription = "Remove from playlist",
                         tint = TextMuted,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             } else {
@@ -237,7 +237,7 @@ fun TrackListRow(
         HorizontalDivider(
             color = Color.White.copy(alpha = 0.12f),
             thickness = 0.7.dp,
-            modifier = Modifier.padding(start = 78.dp)
+            modifier = Modifier.padding(start = 86.dp)
         )
     }
 }
