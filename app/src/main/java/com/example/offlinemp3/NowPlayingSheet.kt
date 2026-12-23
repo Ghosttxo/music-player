@@ -8,6 +8,9 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -182,6 +185,55 @@ fun NowPlayingSheet(
                 )
             }
     ) {
+        val atmosphere = rememberInfiniteTransition(label = "albumAtmosphere")
+        val glowPulse by atmosphere.animateFloat(
+            initialValue = 0.82f,
+            targetValue = 1.12f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 6200),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "glowPulse"
+        )
+
+        // Soft, slowly breathing colour fields sit beneath the artwork blur.
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .offset(x = (-90).dp, y = 80.dp)
+                .size(360.dp)
+                .graphicsLayer {
+                    scaleX = glowPulse
+                    scaleY = glowPulse
+                    alpha = 0.22f
+                }
+                .blur(90.dp)
+                .background(
+                    Brush.radialGradient(
+                        listOf(Color(0xFFB45BFF), Color(0x00B45BFF))
+                    ),
+                    CircleShape
+                )
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .offset(x = 110.dp, y = (-90).dp)
+                .size(320.dp)
+                .graphicsLayer {
+                    scaleX = 1.18f - (glowPulse - 0.82f) * 0.5f
+                    scaleY = 1.18f - (glowPulse - 0.82f) * 0.5f
+                    alpha = 0.18f
+                }
+                .blur(100.dp)
+                .background(
+                    Brush.radialGradient(
+                        listOf(Color(0xFFFA5D78), Color(0x00FA5D78))
+                    ),
+                    CircleShape
+                )
+        )
+
         // Atmospheric Blurred Album Art Backdrop
         AsyncImage(
             model = song.albumArtUri,
