@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,6 +62,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(
+                typography = Typography(defaultFontFamily = OutfitFontFamily),
                 colorScheme = darkColorScheme(
                     background = BgPureBlack,
                     surface = SurfaceCard,
@@ -467,7 +469,7 @@ fun OfflineMusicApp() {
                     }
                 }
 
-                LiquidGlassBottomDock(
+                AppBottomDock(
                     activeTab = activeTab,
                     onSelect = {
                         activeTab = it
@@ -679,7 +681,7 @@ fun HomeScreen(
                         .size(38.dp)
                         .clip(CircleShape)
                         .background(SurfaceElevated)
-                        .border(1.dp, GlassStroke, CircleShape)
+                        .border(1.dp, Color(0xFF2A2A30), CircleShape)
                         .clickable(onClick = onOpenSettings),
                     contentAlignment = Alignment.Center
                 ) {
@@ -700,7 +702,7 @@ fun HomeScreen(
                         modifier = Modifier
                             .clip(RoundedCornerShape(22.dp))
                             .background(if (selected) Color.White else SurfaceCard)
-                            .border(1.dp, if (selected) Color.White else GlassStroke, RoundedCornerShape(22.dp))
+                            .border(1.dp, if (selected) Color.White else Color(0xFF2A2A30), RoundedCornerShape(22.dp))
                             .clickable { selectedChip = chip }
                             .padding(horizontal = 18.dp, vertical = 9.dp)
                     ) {
@@ -737,7 +739,7 @@ fun HomeScreen(
                                 .height(312.dp)
                                 .clip(RoundedCornerShape(24.dp))
                                 .background(SurfaceElevated)
-                                .border(1.dp, GlassStroke, RoundedCornerShape(24.dp))
+                                .border(1.dp, Color(0xFF2A2A30), RoundedCornerShape(24.dp))
                                 .clickable { onPlay(song, filteredSongs, "Top Picks") }
                         ) {
                             AsyncImage(
@@ -1021,7 +1023,7 @@ fun LibraryScreen(
                                 .size(38.dp)
                                 .clip(CircleShape)
                                 .background(SurfaceElevated)
-                                .border(1.dp, GlassStroke, CircleShape)
+                                .border(1.dp, Color(0xFF2A2A30), CircleShape)
                                 .clickable { showPlaylistOriginMenu = true },
                             contentAlignment = Alignment.Center
                         ) {
@@ -1079,7 +1081,7 @@ fun LibraryScreen(
                             .size(38.dp)
                             .clip(CircleShape)
                             .background(SurfaceElevated)
-                            .border(1.dp, GlassStroke, CircleShape)
+                            .border(1.dp, Color(0xFF2A2A30), CircleShape)
                             .clickable(onClick = onOpenSettings),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1105,7 +1107,7 @@ fun LibraryScreen(
                             .size(92.dp)
                             .clip(RoundedCornerShape(18.dp))
                             .background(Brush.linearGradient(listOf(Color(0xFF43A047), Color(0xFF1B5E20))))
-                            .border(1.dp, GlassStroke, RoundedCornerShape(18.dp))
+                            .border(1.dp, Color(0xFF2A2A30), RoundedCornerShape(18.dp))
                             .clickable { onPickPlaylistCover(openPlaylist.id) },
                         contentAlignment = Alignment.Center
                     ) {
@@ -1201,7 +1203,7 @@ fun LibraryScreen(
                                                 listOf(Color(0xFF1F3647), Color(0xFF121820), Color(0xFF0E1014))
                                             )
                                         )
-                                        .border(1.dp, GlassStroke, RoundedCornerShape(24.dp))
+                                        .border(1.dp, Color(0xFF2A2A30), RoundedCornerShape(24.dp))
                                         .padding(20.dp)
                                 ) {
                                     WaveLogoMark(
@@ -1250,7 +1252,7 @@ fun LibraryScreen(
                                                 listOf(Color(0xFF33213D), Color(0xFF17131C), Color(0xFF0E0E12))
                                             )
                                         )
-                                        .border(1.dp, GlassStroke, RoundedCornerShape(24.dp))
+                                        .border(1.dp, Color(0xFF2A2A30), RoundedCornerShape(24.dp))
                                         .padding(20.dp)
                                 ) {
                                     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
@@ -1560,7 +1562,7 @@ fun LibraryScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .originGlass(RoundedCornerShape(14.dp))
+                                    .surfacePanel(RoundedCornerShape(14.dp))
                                     .clickable {
                                         selectedIds = if (checked) selectedIds - s.id else selectedIds + s.id
                                     }
@@ -1831,8 +1833,8 @@ fun SearchScreen(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = SurfaceElevated,
                     unfocusedContainerColor = SurfaceCard,
-                    focusedBorderColor = GlassStroke,
-                    unfocusedBorderColor = GlassStroke,
+                    focusedBorderColor = Color(0xFF2A2A30),
+                    unfocusedBorderColor = Color(0xFF2A2A30),
                     focusedTextColor = Color.White,
                     unfocusedTextColor = Color.White
                 ),
@@ -1843,7 +1845,7 @@ fun SearchScreen(
                     .size(44.dp)
                     .clip(CircleShape)
                     .background(SurfaceCard)
-                    .border(1.dp, GlassStroke, CircleShape)
+                    .border(1.dp, Color(0xFF2A2A30), CircleShape)
                     .clickable(onClick = onOpenSettings),
                 contentAlignment = Alignment.Center
             ) {
@@ -1860,7 +1862,7 @@ fun SearchScreen(
                     modifier = Modifier
                         .clip(RoundedCornerShape(20.dp))
                         .background(if (selected) Color.White else SurfaceCard)
-                        .border(1.dp, if (selected) Color.White else GlassStroke, RoundedCornerShape(20.dp))
+                        .border(1.dp, if (selected) Color.White else Color(0xFF2A2A30), RoundedCornerShape(20.dp))
                         .clickable { selectedScope = scope }
                         .padding(horizontal = 16.dp, vertical = 7.dp)
                 ) {
@@ -1952,7 +1954,7 @@ fun SettingsScreen(
                 .size(40.dp)
                 .clip(CircleShape)
                 .background(SurfaceCard)
-                .border(1.dp, GlassStroke, CircleShape)
+                .border(1.dp, Color(0xFF2A2A30), CircleShape)
         ) {
             Icon(Icons.Rounded.ArrowBackIosNew, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(18.dp))
         }
@@ -1971,7 +1973,7 @@ fun SettingsScreen(
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = SurfaceElevated,
                 unfocusedContainerColor = SurfaceCard,
-                focusedBorderColor = GlassStroke,
+                focusedBorderColor = Color(0xFF2A2A30),
                 unfocusedBorderColor = Color.Transparent,
                 focusedTextColor = Color.White,
                 unfocusedTextColor = Color.White
@@ -1985,7 +1987,7 @@ fun SettingsScreen(
             item {
                 Text("AUDIO & CROSSFADE", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
                 Spacer(modifier = Modifier.height(8.dp))
-                Surface(shape = RoundedCornerShape(20.dp), color = SurfaceCard, modifier = Modifier.fillMaxWidth().border(1.dp, GlassStroke, RoundedCornerShape(20.dp))) {
+                Surface(shape = RoundedCornerShape(20.dp), color = SurfaceCard, modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFF2A2A30), RoundedCornerShape(20.dp))) {
                     Column {
                         SettingsSwitchRow(
                             icon = Icons.Rounded.GraphicEq,
@@ -2066,7 +2068,7 @@ fun SettingsScreen(
             item {
                 Text("LOCAL MUSIC & FOLDERS", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
                 Spacer(modifier = Modifier.height(8.dp))
-                Surface(shape = RoundedCornerShape(20.dp), color = SurfaceCard, modifier = Modifier.fillMaxWidth().border(1.dp, GlassStroke, RoundedCornerShape(20.dp))) {
+                Surface(shape = RoundedCornerShape(20.dp), color = SurfaceCard, modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFF2A2A30), RoundedCornerShape(20.dp))) {
                     Column {
                         Row(
                             modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenFolderManager).padding(16.dp),
@@ -2173,7 +2175,7 @@ fun SettingsScreen(
             item {
                 Text("PLAYBACK & DISPLAY", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
                 Spacer(modifier = Modifier.height(8.dp))
-                Surface(shape = RoundedCornerShape(20.dp), color = SurfaceCard, modifier = Modifier.fillMaxWidth().border(1.dp, GlassStroke, RoundedCornerShape(20.dp))) {
+                Surface(shape = RoundedCornerShape(20.dp), color = SurfaceCard, modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFF2A2A30), RoundedCornerShape(20.dp))) {
                     Column {
                         SettingsSwitchRow(
                             icon = Icons.Rounded.Lyrics,
@@ -2281,7 +2283,7 @@ fun FolderManagerScreen(
                 .size(40.dp)
                 .clip(CircleShape)
                 .background(SurfaceCard)
-                .border(1.dp, GlassStroke, CircleShape)
+                .border(1.dp, Color(0xFF2A2A30), CircleShape)
         ) {
             Icon(Icons.Rounded.ArrowBackIosNew, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(18.dp))
         }
@@ -2310,7 +2312,7 @@ fun FolderManagerScreen(
                         .weight(1f)
                         .clip(RoundedCornerShape(16.dp))
                         .background(if (selected) Color.White else SurfaceCard)
-                        .border(1.dp, if (selected) Color.White else GlassStroke, RoundedCornerShape(16.dp))
+                        .border(1.dp, if (selected) Color.White else Color(0xFF2A2A30), RoundedCornerShape(16.dp))
                         .clickable { onUpdateSettings(settings.copy(folderFilterMode = mode)) }
                         .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center
@@ -2336,7 +2338,7 @@ fun FolderManagerScreen(
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = SurfaceCard,
-                    modifier = Modifier.fillMaxWidth().border(1.dp, GlassStroke, RoundedCornerShape(18.dp))
+                    modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFF2A2A30), RoundedCornerShape(18.dp))
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
