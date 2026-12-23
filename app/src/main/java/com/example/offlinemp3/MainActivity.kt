@@ -329,7 +329,7 @@ fun OfflineMusicApp() {
                     ctrl.volume = 1f
                 }
             }
-            delay(500)
+            delay(250)
             tick++
             if (tick % 20 == 0) {
                 store.addListenedMs(5000L)
