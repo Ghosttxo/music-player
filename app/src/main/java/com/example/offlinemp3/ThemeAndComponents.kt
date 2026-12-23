@@ -16,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,12 +43,9 @@ val TextMuted = Color(0xFF9A9AA3)
 val AccentWhite = Color(0xFFFFFFFF)
 val AccentRose = Color(0xFFFA2D48)
 
-val LocalLiquidGlassEnabled = staticCompositionLocalOf { false }
-
 /** Lightweight glass treatment: layered tint, soft top sheen and a restrained rim. */
 @Composable
 fun Modifier.originGlass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(20.dp)): Modifier {
-    if (!LocalLiquidGlassEnabled.current) return this
     return this
         .clip(shape)
         .background(

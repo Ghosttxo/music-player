@@ -35,6 +35,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -352,7 +354,6 @@ fun OfflineMusicApp() {
             .fillMaxSize()
             .background(BgPureBlack)
     ) {
-        CompositionLocalProvider(LocalLiquidGlassEnabled provides settings.liquidGlassEnabled) {
         AnimatedContent(
             targetState = activeTab,
             transitionSpec = {
@@ -374,7 +375,6 @@ fun OfflineMusicApp() {
                 )
                 tab == AppTab.LIBRARY -> LibraryScreen(
                     songs = songs,
-                    liquidGlassEnabled = settings.liquidGlassEnabled,
                     favorites = favorites,
                     playlists = playlists,
                     totalPlays = totalPlays,
@@ -584,7 +584,6 @@ fun OfflineMusicApp() {
                 )
             }
         }
-        }
     }
 }
 
@@ -673,15 +672,7 @@ fun HomeScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     WaveLogoMark(modifier = Modifier.size(34.dp), tint = Color.White)
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color(0xFF1D1D24))
-                            .border(1.dp, GlassStroke, RoundedCornerShape(16.dp))
-                            .padding(horizontal = 11.dp, vertical = 4.dp)
-                    ) {
-                        Text("ORIGIN", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = 1.4.sp)
-                    }
+                    Text("ORIGIN", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, letterSpacing = 2.2.sp)
                 }
                 Box(
                     modifier = Modifier
@@ -751,9 +742,15 @@ fun HomeScreen(
                         ) {
                             AsyncImage(
                                 model = song.albumArtUri,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize().blur(30.dp).alpha(0.58f)
+                            )
+                            AsyncImage(
+                                model = song.albumArtUri,
                                 contentDescription = song.album,
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier.fillMaxSize().padding(7.dp).clip(RoundedCornerShape(19.dp))
                             )
                             Box(
                                 modifier = Modifier
@@ -942,7 +939,6 @@ fun HomeScreen(
 @Composable
 fun LibraryScreen(
     songs: List<Song>,
-    liquidGlassEnabled: Boolean,
     favorites: Set<Long>,
     playlists: List<UserPlaylist>,
     totalPlays: Int,
@@ -1350,8 +1346,7 @@ fun LibraryScreen(
                                     coverUri = pl.coverUri,
                                     colors = listOf(Color(0xFF43A047), Color(0xFF1B5E20)),
                                     icon = Icons.Rounded.QueueMusic,
-                                    liquidGlassEnabled = liquidGlassEnabled,
-                                    onClick = { onOpenPlaylist(pl) },
+                                            onClick = { onOpenPlaylist(pl) },
                                     onLongClick = { actionTargetPlaylist = pl }
                                 )
                             }
@@ -1649,7 +1644,6 @@ private fun PlaylistGradientCard(
     coverUri: String?,
     colors: List<Color>,
     icon: ImageVector,
-    liquidGlassEnabled: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
@@ -1665,8 +1659,8 @@ private fun PlaylistGradientCard(
             modifier = Modifier
                 .size(142.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(if (liquidGlassEnabled) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.24f), colors.first().copy(alpha = 0.72f), colors.last().copy(alpha = 0.45f))) else Brush.linearGradient(colors))
-                .border(if (liquidGlassEnabled) 1.5.dp else 1.dp, if (liquidGlassEnabled) Color.White.copy(alpha = 0.38f) else GlassStroke, RoundedCornerShape(18.dp)),
+                .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.18f), colors.first().copy(alpha = 0.72f), colors.last().copy(alpha = 0.45f))))
+                .border(1.5.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(18.dp)),
             contentAlignment = Alignment.Center
         ) {
             if (!coverUri.isNullOrBlank()) {
@@ -2023,14 +2017,6 @@ fun SettingsScreen(
                         HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
 
                         SettingsSwitchRow(
-                            icon = Icons.Rounded.WaterDrop,
-                            title = "Liquid Glass effects",
-                            subtitle = "Translucent surfaces, soft highlights and glass-style playlist cards",
-                            checked = settings.liquidGlassEnabled
-                        ) { onUpdateSettings(settings.copy(liquidGlassEnabled = it)) }
-
-                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
-
                         SettingsSwitchRow(
                             icon = Icons.Rounded.CompareArrows,
                             title = "Gapless playback",
