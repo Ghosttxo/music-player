@@ -100,7 +100,6 @@ fun NowPlayingSheet(
     var showOutputSheet by remember { mutableStateOf(false) }
     var showPlaylistDialog by remember { mutableStateOf(false) }
     var showSleepDialog by remember { mutableStateOf(false) }
-    var showBackgroundPicker by remember { mutableStateOf(false) }
 
     var lyrics by remember(song.id, settings.lyricsTreeUri) { mutableStateOf<List<LyricLine>>(emptyList()) }
     var outputDevice by remember(song.id) { mutableStateOf(MusicRepository.getConnectedAudioOutput(context)) }
@@ -295,25 +294,6 @@ fun NowPlayingSheet(
                 fontWeight = FontWeight.Medium
             )
 
-            Row(
-                modifier = Modifier.clip(RoundedCornerShape(18.dp))
-                    .background(Color.White.copy(alpha = 0.10f))
-                    .clickable { showBackgroundPicker = true }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Rounded.Palette, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(7.dp))
-                Text(
-                    text = "Background: " + listOf("Album blur", "Aurora flow", "Artwork glow", "Midnight")[settings.playerBackgroundStyle.coerceIn(0, 3)],
-                    color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium
-                )
-                Spacer(modifier = Modifier.width(5.dp))
-                Icon(Icons.Rounded.ExpandMore, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
             // Middle Morphing Area: Artwork / Synced Lyrics / Queue
             Box(
                 modifier = Modifier
@@ -342,13 +322,14 @@ fun NowPlayingSheet(
                                     contentDescription = song.album,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
-                                        .fillMaxWidth(0.92f)
+                                        .fillMaxWidth(0.76f)
                                         .aspectRatio(1f)
+                                        .heightIn(max = 250.dp)
                                         .scale(artScale)
                                         .clip(RoundedCornerShape(20.dp))
                                         .background(SurfaceElevated)
                                 )
-                                Spacer(modifier = Modifier.height(28.dp))
+                                Spacer(modifier = Modifier.height(14.dp))
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -358,7 +339,7 @@ fun NowPlayingSheet(
                                         Text(
                                             text = song.title,
                                             color = Color.White,
-                                            fontSize = 23.sp,
+                                            fontSize = 21.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -367,7 +348,7 @@ fun NowPlayingSheet(
                                         Text(
                                             text = song.artist,
                                             color = Color.White.copy(alpha = 0.78f),
-                                            fontSize = 17.sp,
+                                            fontSize = 15.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -396,7 +377,7 @@ fun NowPlayingSheet(
                                         lyrics.isNotEmpty() -> lyrics.first().text
                                         else -> "Tap to open lyrics or grant folder access"
                                     }
-                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Spacer(modifier = Modifier.height(6.dp))
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -408,7 +389,7 @@ fun NowPlayingSheet(
                                         Text(
                                             text = previewLine,
                                             color = Color.White.copy(alpha = 0.85f),
-                                            fontSize = 13.5.sp,
+                                            fontSize = 13.sp,
                                             fontWeight = FontWeight.Medium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -747,44 +728,6 @@ fun NowPlayingSheet(
                 TextButton(onClick = { showMoreMenu = false }) {
                     Text("Done", color = Color.White)
                 }
-            }
-        )
-    }
-
-    if (showBackgroundPicker) {
-        AlertDialog(
-            onDismissRequest = { showBackgroundPicker = false },
-            containerColor = Color(0xF518181E),
-            title = { Text("Player background", color = Color.White, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf(0 to "Album blur", 1 to "Aurora flow", 2 to "Artwork glow", 3 to "Midnight").forEach { (style, label) ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    onUpdateSettings(settings.copy(playerBackgroundStyle = style))
-                                    showBackgroundPicker = false
-                                }
-                                .padding(vertical = 10.dp, horizontal = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = settings.playerBackgroundStyle == style,
-                                onClick = {
-                                    onUpdateSettings(settings.copy(playerBackgroundStyle = style))
-                                    showBackgroundPicker = false
-                                },
-                                colors = RadioButtonDefaults.colors(selectedColor = AccentRose, unselectedColor = TextMuted)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(label, color = Color.White, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showBackgroundPicker = false }) { Text("Done", color = Color.White) }
             }
         )
     }
