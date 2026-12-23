@@ -2,6 +2,7 @@ package com.example.offlinemp3
 
 import android.app.ActivityManager
 import android.content.Context
+import android.graphics.drawable.BitmapDrawable
 import android.media.AudioManager
 import androidx.compose.animation.*
 import androidx.compose.animation.core.Animatable
@@ -49,7 +50,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.ImageLoader
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import androidx.palette.graphics.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -86,6 +90,49 @@ fun NowPlayingSheet(
     val context = LocalContext.current
     val isLowRamDevice = remember(context) {
         (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice
+    }
+    val artworkImageLoader = remember(context) { ImageLoader(context) }
+    var artworkGradientColors by remember(song.id) {
+        mutableStateOf(
+            listOf(
+                Color(0xFF34313E),
+                Color(0xFF25232D),
+                Color(0xFF17171D)
+            )
+        )
+    }
+
+    // Extract a tiny colour palette once per track. The UI animates the colours;
+    // no full-resolution artwork is kept blurred behind the player.
+    LaunchedEffect(song.id, song.albumArtUri) {
+        val extracted = withContext(Dispatchers.IO) {
+            runCatching {
+                val request = ImageRequest.Builder(context)
+                    .data(song.albumArtUri)
+                    .size(96)
+                    .allowHardware(false)
+                    .build()
+                val result = artworkImageLoader.execute(request)
+                val bitmap = (result.drawable as? BitmapDrawable)?.bitmap
+                    ?: return@runCatching null
+                withContext(Dispatchers.Default) {
+                    val palette = Palette.from(bitmap).maximumColorCount(12).generate()
+                    val first = palette.darkVibrantSwatch?.rgb
+                        ?: palette.vibrantSwatch?.rgb
+                        ?: palette.dominantSwatch?.rgb
+                        ?: 0xFF34313E.toInt()
+                    val second = palette.lightVibrantSwatch?.rgb
+                        ?: palette.mutedSwatch?.rgb
+                        ?: palette.dominantSwatch?.rgb
+                        ?: first
+                    val third = palette.darkMutedSwatch?.rgb
+                        ?: palette.darkVibrantSwatch?.rgb
+                        ?: 0xFF17171D.toInt()
+                    listOf(Color(first), Color(second), Color(third))
+                }
+            }.getOrNull()
+        }
+        if (extracted != null) artworkGradientColors = extracted
     }
     val view = androidx.compose.ui.platform.LocalView.current
     DisposableEffect(settings.keepScreenOnNowPlaying) {
@@ -197,89 +244,143 @@ fun NowPlayingSheet(
     ) {
         val atmosphere = rememberInfiniteTransition(label = "albumAtmosphere")
         val glowPulse by atmosphere.animateFloat(
-            initialValue = 0.82f,
-            targetValue = if (isLowRamDevice) 0.82f else 1.12f,
+            initialValue = 0.96f,
+            targetValue = if (isLowRamDevice) 0.96f else 1.04f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 6200),
+                animation = tween(durationMillis = 10000),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "glowPulse"
         )
-
-        // Selectable background modes. Aurora and Artwork Glow use moving colour fields.
-        if (!isLowRamDevice && (settings.playerBackgroundStyle == 1 || settings.playerBackgroundStyle == 2)) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .offset(x = (-90f + (glowPulse - 0.82f) * 170f).dp, y = (80f + (glowPulse - 0.82f) * 55f).dp)
-                .size(360.dp)
-                .graphicsLayer {
-                    scaleX = glowPulse
-                    scaleY = glowPulse
-                    alpha = 0.22f
-                }
-                .blur(90.dp)
-                .background(
-                    Brush.radialGradient(
-                        listOf(Color(0xFFB45BFF), Color(0x00B45BFF))
-                    ),
-                    CircleShape
-                )
+        val ambientColorOne by androidx.compose.animation.animateColorAsState(
+            targetValue = artworkGradientColors[0],
+            animationSpec = tween(1100),
+            label = "ambientColorOne"
         )
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = (110f - (glowPulse - 0.82f) * 145f).dp, y = (-90f - (glowPulse - 0.82f) * 65f).dp)
-                .size(320.dp)
-                .graphicsLayer {
-                    scaleX = 1.18f - (glowPulse - 0.82f) * 0.5f
-                    scaleY = 1.18f - (glowPulse - 0.82f) * 0.5f
-                    alpha = 0.18f
-                }
-                .blur(100.dp)
-                .background(
-                    Brush.radialGradient(
-                        listOf(Color(0xFFFA5D78), Color(0x00FA5D78))
-                    ),
-                    CircleShape
-                )
+        val ambientColorTwo by androidx.compose.animation.animateColorAsState(
+            targetValue = artworkGradientColors[1],
+            animationSpec = tween(1300),
+            label = "ambientColorTwo"
         )
-        }
+        val ambientColorThree by androidx.compose.animation.animateColorAsState(
+            targetValue = artworkGradientColors[2],
+            animationSpec = tween(1500),
+            label = "ambientColorThree"
+        )
 
-        // Album artwork is optional in the background, not forced on every style.
-        if (!isLowRamDevice && (settings.playerBackgroundStyle == 0 || settings.playerBackgroundStyle == 2)) {
-            AnimatedContent(
-                targetState = song.albumArtUri,
-                transitionSpec = {
-                    fadeIn(tween(620)) togetherWith fadeOut(tween(420))
-                },
-                label = "ambientArtworkBackdrop"
-            ) { artworkUri ->
-                AsyncImage(
-                    model = artworkUri,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
+        // Artwork-driven ambient gradient. Only a tiny palette is sampled from the
+        // cover, then slowly drifting colour fields create the Apple-style atmosphere.
+        if (settings.playerBackgroundStyle == 0 || settings.playerBackgroundStyle == 2) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                ambientColorOne.copy(alpha = 0.92f),
+                                ambientColorTwo.copy(alpha = 0.78f),
+                                ambientColorThree.copy(alpha = 0.96f)
+                            )
+                        )
+                    )
+            )
+            if (!isLowRamDevice) {
+                Box(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .align(Alignment.TopStart)
+                        .offset(
+                            x = ((glowPulse - 1f) * 42f - 54f).dp,
+                            y = (72f + (glowPulse - 1f) * 22f).dp
+                        )
+                        .size(350.dp)
                         .graphicsLayer {
-                            val drift = (glowPulse - 0.82f) * 0.08f
-                            scaleX = 1.08f + drift
-                            scaleY = 1.08f + drift
-                            alpha = 0.92f
+                            val drift = (glowPulse - 1f)
+                            scaleX = 1.035f + drift * 0.10f
+                            scaleY = 1.035f + drift * 0.10f
+                            alpha = 0.34f
                         }
-                        .blur(if (settings.highBlurBackdrop) 20.dp else 12.dp)
+                        .blur(76.dp)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(ambientColorTwo.copy(alpha = 0.90f), Color.Transparent)
+                            ),
+                            CircleShape
+                        )
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .offset(
+                            x = (58f - (glowPulse - 1f) * 38f).dp,
+                            y = (-66f - (glowPulse - 1f) * 24f).dp
+                        )
+                        .size(330.dp)
+                        .graphicsLayer {
+                            val drift = (glowPulse - 1f)
+                            scaleX = 1.04f - drift * 0.08f
+                            scaleY = 1.04f - drift * 0.08f
+                            alpha = 0.30f
+                        }
+                        .blur(84.dp)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(ambientColorOne.copy(alpha = 0.82f), Color.Transparent)
+                            ),
+                            CircleShape
+                        )
                 )
             }
-        }
-        Box(
-            modifier = Modifier.fillMaxSize().background(
-                when (settings.playerBackgroundStyle) {
-                    1 -> Brush.linearGradient(listOf(Color(0xFF101A35), Color(0xFF25103B), Color(0xFF071F2A)))
-                    3 -> Brush.verticalGradient(listOf(Color(0xFF11131B), Color(0xFF08090E), Color.Black))
-                    else -> Brush.verticalGradient(listOf(Color(0x99121010), Color(0xB3100E12), Color(0xE80A0A0D)))
-                }
+            // A restrained dark wash keeps text and controls readable over bright covers.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Black.copy(alpha = 0.34f),
+                                Color.Black.copy(alpha = 0.42f),
+                                Color.Black.copy(alpha = 0.72f)
+                            )
+                        )
+                    )
             )
-        )
+        } else if (settings.playerBackgroundStyle == 1 && !isLowRamDevice) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset(x = (-80f + (glowPulse - 1f) * 36f).dp, y = 76.dp)
+                    .size(350.dp)
+                    .graphicsLayer { alpha = 0.24f }
+                    .blur(88.dp)
+                    .background(
+                        Brush.radialGradient(listOf(Color(0xFF7860D8), Color.Transparent)),
+                        CircleShape
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 70.dp, y = (-70f - (glowPulse - 1f) * 30f).dp)
+                    .size(320.dp)
+                    .graphicsLayer { alpha = 0.20f }
+                    .blur(92.dp)
+                    .background(
+                        Brush.radialGradient(listOf(Color(0xFF4D8C9C), Color.Transparent)),
+                        CircleShape
+                    )
+            )
+        }
+
+        if (settings.playerBackgroundStyle == 1 || settings.playerBackgroundStyle == 3) {
+            Box(
+                modifier = Modifier.fillMaxSize().background(
+                    when (settings.playerBackgroundStyle) {
+                        1 -> Brush.linearGradient(listOf(Color(0x99101A35), Color(0xB325103B), Color(0xE8071F2A)))
+                        else -> Brush.verticalGradient(listOf(Color(0xFF11131B), Color(0xFF08090E), Color.Black))
+                    }
+                )
+            )
+        }
 
         Column(
             modifier = Modifier
