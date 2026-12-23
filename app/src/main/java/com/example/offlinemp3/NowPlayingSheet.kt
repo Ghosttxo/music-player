@@ -407,9 +407,9 @@ fun NowPlayingSheet(
                                         contentDescription = song.album,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
-                                            .fillMaxWidth(0.88f)
+                                            .fillMaxWidth(0.94f)
                                             .aspectRatio(1f)
-                                            .heightIn(max = 300.dp)
+                                            .heightIn(max = 340.dp)
                                             .scale(artScale)
                                             .shadow(
                                                 elevation = 18.dp,
