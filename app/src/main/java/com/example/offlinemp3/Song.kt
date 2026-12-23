@@ -68,7 +68,6 @@ data class AppSettings(
     val showAlbumArtOnHome: Boolean = true,
     val sortOrder: SongSortOrder = SongSortOrder.DATE_ADDED,
     val playerBackgroundStyle: Int = 0,
-    val liquidGlassEnabled: Boolean = false
 )
 
 enum class SongSortOrder(val label: String) {
