@@ -62,6 +62,7 @@ fun NowPlayingSheet(
     positionMs: Long,
     durationMs: Long,
     settings: AppSettings,
+    onUpdateSettings: (AppSettings) -> Unit,
     playlists: List<UserPlaylist>,
     sleepTimerRemainingMin: Int?,
     onSeek: (Long) -> Unit,
@@ -99,6 +100,7 @@ fun NowPlayingSheet(
     var showOutputSheet by remember { mutableStateOf(false) }
     var showPlaylistDialog by remember { mutableStateOf(false) }
     var showSleepDialog by remember { mutableStateOf(false) }
+    var showBackgroundPicker by remember { mutableStateOf(false) }
 
     var lyrics by remember(song.id, settings.lyricsTreeUri) { mutableStateOf<List<LyricLine>>(emptyList()) }
     var outputDevice by remember(song.id) { mutableStateOf(MusicRepository.getConnectedAudioOutput(context)) }
@@ -198,11 +200,12 @@ fun NowPlayingSheet(
             label = "glowPulse"
         )
 
-        // Soft, slowly breathing colour fields sit beneath the artwork blur.
+        // Selectable background modes. Aurora and Artwork Glow use moving colour fields.
+        if (settings.playerBackgroundStyle == 1 || settings.playerBackgroundStyle == 2) {
         Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .offset(x = (-90).dp, y = 80.dp)
+                .offset(x = (-90f + (glowPulse - 0.82f) * 170f).dp, y = (80f + (glowPulse - 0.82f) * 55f).dp)
                 .size(360.dp)
                 .graphicsLayer {
                     scaleX = glowPulse
@@ -220,7 +223,7 @@ fun NowPlayingSheet(
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .offset(x = 110.dp, y = (-90).dp)
+                .offset(x = (110f - (glowPulse - 0.82f) * 145f).dp, y = (-90f - (glowPulse - 0.82f) * 65f).dp)
                 .size(320.dp)
                 .graphicsLayer {
                     scaleX = 1.18f - (glowPulse - 0.82f) * 0.5f
@@ -235,28 +238,25 @@ fun NowPlayingSheet(
                     CircleShape
                 )
         )
+        }
 
-        // Atmospheric Blurred Album Art Backdrop
-        AsyncImage(
-            model = song.albumArtUri,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .blur(if (settings.highBlurBackdrop) 85.dp else 30.dp)
-        )
+        // Album artwork is optional in the background, not forced on every style.
+        if (settings.playerBackgroundStyle == 0 || settings.playerBackgroundStyle == 2) {
+            AsyncImage(
+                model = song.albumArtUri,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().blur(if (settings.highBlurBackdrop) 85.dp else 30.dp)
+            )
+        }
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0x99121010),
-                            Color(0xB3100E12),
-                            Color(0xE80A0A0D)
-                        )
-                    )
-                )
+            modifier = Modifier.fillMaxSize().background(
+                when (settings.playerBackgroundStyle) {
+                    1 -> Brush.linearGradient(listOf(Color(0xFF101A35), Color(0xFF25103B), Color(0xFF071F2A)))
+                    3 -> Brush.verticalGradient(listOf(Color(0xFF11131B), Color(0xFF08090E), Color.Black))
+                    else -> Brush.verticalGradient(listOf(Color(0x99121010), Color(0xB3100E12), Color(0xE80A0A0D)))
+                }
+            )
         )
 
         Column(
@@ -294,6 +294,23 @@ fun NowPlayingSheet(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
             )
+
+            Row(
+                modifier = Modifier.clip(RoundedCornerShape(18.dp))
+                    .background(Color.White.copy(alpha = 0.10f))
+                    .clickable { showBackgroundPicker = true }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.Palette, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(7.dp))
+                Text(
+                    text = "Background: " + listOf("Album blur", "Aurora flow", "Artwork glow", "Midnight")[settings.playerBackgroundStyle.coerceIn(0, 3)],
+                    color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Icon(Icons.Rounded.ExpandMore, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            }
 
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -730,6 +747,44 @@ fun NowPlayingSheet(
                 TextButton(onClick = { showMoreMenu = false }) {
                     Text("Done", color = Color.White)
                 }
+            }
+        )
+    }
+
+    if (showBackgroundPicker) {
+        AlertDialog(
+            onDismissRequest = { showBackgroundPicker = false },
+            containerColor = Color(0xF518181E),
+            title = { Text("Player background", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(0 to "Album blur", 1 to "Aurora flow", 2 to "Artwork glow", 3 to "Midnight").forEach { (style, label) ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    onUpdateSettings(settings.copy(playerBackgroundStyle = style))
+                                    showBackgroundPicker = false
+                                }
+                                .padding(vertical = 10.dp, horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = settings.playerBackgroundStyle == style,
+                                onClick = {
+                                    onUpdateSettings(settings.copy(playerBackgroundStyle = style))
+                                    showBackgroundPicker = false
+                                },
+                                colors = RadioButtonDefaults.colors(selectedColor = AccentRose, unselectedColor = TextMuted)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(label, color = Color.White, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showBackgroundPicker = false }) { Text("Done", color = Color.White) }
             }
         )
     }
