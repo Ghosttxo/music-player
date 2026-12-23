@@ -354,7 +354,10 @@ fun OfflineMusicApp() {
     ) {
         AnimatedContent(
             targetState = activeTab,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            transitionSpec = {
+                (fadeIn(tween(220)) + slideInHorizontally(initialOffsetX = { it / 18 }, animationSpec = spring(stiffness = Spring.StiffnessMediumLow))) togetherWith
+                    (fadeOut(tween(160)) + slideOutHorizontally(targetOffsetX = { -it / 24 }, animationSpec = tween(180)))
+            },
             label = "tabTransition"
         ) { tab ->
             when {
@@ -375,61 +378,6 @@ fun OfflineMusicApp() {
                     onPlay = { s -> playSong(s, songs, "All Songs") },
                     onOpenSettings = { showSettings = true }
                 )
-                /* Existing library management screen remains in the codebase for future access.
-                tab == AppTab.LIBRARY -> LibraryScreen(
-                    songs = songs,
-                    favorites = favorites,
-                    playlists = playlists,
-                    totalPlays = totalPlays,
-                    totalMinutesListened = totalMinutesListened,
-                    currentSong = currentSong,
-                    isPlaying = isPlaying,
-                    section = librarySection,
-                    filterTitle = libraryFilterTitle,
-                    filterSongs = libraryFilterSongs,
-                    openPlaylist = openPlaylist,
-                    onChangeSection = {
-                        librarySection = it
-                        libraryFilterSongs = null
-                        libraryFilterTitle = null
-                        openPlaylistId = null
-                    },
-                    onOpenFilteredSongs = { title, list ->
-                        libraryFilterTitle = title
-                        libraryFilterSongs = list
-                        openPlaylistId = null
-                    },
-                    onOpenPlaylist = { pl ->
-                        openPlaylistId = pl.id
-                    },
-                    onClosePlaylist = { openPlaylistId = null },
-                    onClearFilter = {
-                        libraryFilterTitle = null
-                        libraryFilterSongs = null
-                    },
-                    onCreatePlaylist = { name ->
-                        playlists = store.createPlaylist(name)
-                    },
-                    onRenamePlaylist = { plId, name ->
-                        playlists = store.renamePlaylist(plId, name)
-                    },
-                    onPickPlaylistCover = { plId ->
-                        coverPickerPlaylistId = plId
-                        coverImageLauncher.launch(arrayOf("image/*"))
-                    },
-                    onSetPlaylistSongs = { plId, songIds ->
-                        playlists = store.setPlaylistSongs(plId, songIds)
-                    },
-                    onRemoveSongFromPlaylist = { plId, songId ->
-                        playlists = store.removeSongFromPlaylist(plId, songId)
-                    },
-                    onDeletePlaylist = { plId ->
-                        playlists = store.deletePlaylist(plId)
-                        if (openPlaylistId == plId) openPlaylistId = null
-                    },
-                    onPlay = { s, q, src -> playSong(s, q, src) },
-                    onOpenSettings = { showSettings = true }
-                ) */
                 tab == AppTab.SEARCH -> SearchScreen(
                     songs = songs,
                     query = searchQuery,
