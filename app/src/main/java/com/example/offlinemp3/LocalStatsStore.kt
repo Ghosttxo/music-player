@@ -180,7 +180,6 @@ class LocalStatsStore(context: Context) {
             showAlbumArtOnHome = prefs.getBoolean("show_album_art_on_home", true),
             sortOrder = sortOrder,
             playerBackgroundStyle = prefs.getInt("player_background_style", 0).coerceIn(0, 3),
-            liquidGlassEnabled = prefs.getBoolean("liquid_glass_enabled", false)
         )
     }
 
@@ -203,7 +202,6 @@ class LocalStatsStore(context: Context) {
             .putBoolean("show_album_art_on_home", settings.showAlbumArtOnHome)
             .putString("song_sort_order", settings.sortOrder.name)
             .putInt("player_background_style", settings.playerBackgroundStyle.coerceIn(0, 3))
-            .putBoolean("liquid_glass_enabled", settings.liquidGlassEnabled)
             .apply()
     }
 }
