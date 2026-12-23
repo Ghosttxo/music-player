@@ -2184,6 +2184,36 @@ fun SettingsScreen(
 
                         HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
 
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val nextStyle = (settings.playerBackgroundStyle + 1) % 4
+                                    onUpdateSettings(settings.copy(playerBackgroundStyle = nextStyle))
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Palette, contentDescription = null, tint = Color.White)
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Now Playing background", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                Text(
+                                    listOf("Album blur", "Aurora flow", "Artwork glow", "Midnight")[settings.playerBackgroundStyle.coerceIn(0, 3)],
+                                    color = TextMuted,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            TextButton(onClick = {
+                                val nextStyle = (settings.playerBackgroundStyle + 1) % 4
+                                onUpdateSettings(settings.copy(playerBackgroundStyle = nextStyle))
+                            }) {
+                                Text("Change", color = Color.White, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
+
                         SettingsSwitchRow(
                             icon = Icons.Rounded.BrightnessHigh,
                             title = "Keep screen on in Now Playing",
