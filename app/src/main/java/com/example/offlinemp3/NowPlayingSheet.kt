@@ -268,119 +268,71 @@ fun NowPlayingSheet(
             label = "ambientColorThree"
         )
 
-        // Artwork-driven ambient gradient. Only a tiny palette is sampled from the
-        // cover, then slowly drifting colour fields create the Apple-style atmosphere.
-        if (settings.playerBackgroundStyle == 0 || settings.playerBackgroundStyle == 2) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                ambientColorOne.copy(alpha = 0.92f),
-                                ambientColorTwo.copy(alpha = 0.78f),
-                                ambientColorThree.copy(alpha = 0.96f)
-                            )
-                        )
+        // One fully opaque, artwork-derived ambient background.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.linearGradient(
+                        listOf(ambientColorOne, ambientColorTwo, ambientColorThree, ambientColorOne)
                     )
-            )
-            if (!isLowRamDevice) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .offset(
-                            x = ((glowPulse - 1f) * 42f - 54f).dp,
-                            y = (72f + (glowPulse - 1f) * 22f).dp
-                        )
-                        .size(350.dp)
-                        .graphicsLayer {
-                            val drift = (glowPulse - 1f)
-                            scaleX = 1.035f + drift * 0.10f
-                            scaleY = 1.035f + drift * 0.10f
-                            alpha = 0.34f
-                        }
-                        .blur(if (settings.highBlurBackdrop) 78.dp else 62.dp)
-                        .background(
-                            Brush.radialGradient(
-                                listOf(ambientColorTwo.copy(alpha = 0.90f), Color.Transparent)
-                            ),
-                            CircleShape
-                        )
                 )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .offset(
-                            x = (58f - (glowPulse - 1f) * 38f).dp,
-                            y = (-66f - (glowPulse - 1f) * 24f).dp
-                        )
-                        .size(330.dp)
-                        .graphicsLayer {
-                            val drift = (glowPulse - 1f)
-                            scaleX = 1.04f - drift * 0.08f
-                            scaleY = 1.04f - drift * 0.08f
-                            alpha = 0.30f
-                        }
-                        .blur(if (settings.highBlurBackdrop) 86.dp else 68.dp)
-                        .background(
-                            Brush.radialGradient(
-                                listOf(ambientColorOne.copy(alpha = 0.82f), Color.Transparent)
-                            ),
-                            CircleShape
-                        )
-                )
-            }
-            // A restrained dark wash keeps text and controls readable over bright covers.
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.Black.copy(alpha = 0.34f),
-                                Color.Black.copy(alpha = 0.42f),
-                                Color.Black.copy(alpha = 0.72f)
-                            )
-                        )
-                    )
-            )
-        } else if (settings.playerBackgroundStyle == 1 && !isLowRamDevice) {
+        )
+        if (!isLowRamDevice) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .offset(x = (-80f + (glowPulse - 1f) * 36f).dp, y = 76.dp)
+                    .offset(
+                        x = ((glowPulse - 1f) * 42f - 54f).dp,
+                        y = (72f + (glowPulse - 1f) * 22f).dp
+                    )
                     .size(350.dp)
-                    .graphicsLayer { alpha = 0.24f }
-                    .blur(88.dp)
+                    .graphicsLayer {
+                        val drift = glowPulse - 1f
+                        scaleX = 1.035f + drift * 0.10f
+                        scaleY = 1.035f + drift * 0.10f
+                        alpha = 0.42f
+                    }
+                    .blur(78.dp)
                     .background(
-                        Brush.radialGradient(listOf(Color(0xFF7860D8), Color.Transparent)),
+                        Brush.radialGradient(listOf(ambientColorTwo.copy(alpha = 0.96f), Color.Transparent)),
                         CircleShape
                     )
             )
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .offset(x = 70.dp, y = (-70f - (glowPulse - 1f) * 30f).dp)
-                    .size(320.dp)
-                    .graphicsLayer { alpha = 0.20f }
-                    .blur(92.dp)
+                    .offset(
+                        x = (58f - (glowPulse - 1f) * 38f).dp,
+                        y = (-66f - (glowPulse - 1f) * 24f).dp
+                    )
+                    .size(330.dp)
+                    .graphicsLayer {
+                        val drift = glowPulse - 1f
+                        scaleX = 1.04f - drift * 0.08f
+                        scaleY = 1.04f - drift * 0.08f
+                        alpha = 0.38f
+                    }
+                    .blur(86.dp)
                     .background(
-                        Brush.radialGradient(listOf(Color(0xFF4D8C9C), Color.Transparent)),
+                        Brush.radialGradient(listOf(ambientColorOne.copy(alpha = 0.94f), Color.Transparent)),
                         CircleShape
                     )
             )
         }
-
-        if (settings.playerBackgroundStyle == 1 || settings.playerBackgroundStyle == 3) {
-            Box(
-                modifier = Modifier.fillMaxSize().background(
-                    when (settings.playerBackgroundStyle) {
-                        1 -> Brush.linearGradient(listOf(Color(0x99101A35), Color(0xB325103B), Color(0xE8071F2A)))
-                        else -> Brush.verticalGradient(listOf(Color(0xFF11131B), Color(0xFF08090E), Color.Black))
-                    }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF17131B).copy(alpha = 0.28f),
+                            Color(0xFF100F17).copy(alpha = 0.36f),
+                            Color(0xFF08090E).copy(alpha = 0.56f)
+                        )
+                    )
                 )
-            )
-        }
+        )
 
         Column(
             modifier = Modifier
@@ -1137,11 +1089,6 @@ private fun OriginLevelBar(
 ) {
     val range = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.001f)
     val progress = ((value - valueRange.start) / range).coerceIn(0f, 1f)
-    val smoothProgress by animateFloatAsState(
-        targetValue = progress,
-        animationSpec = tween(durationMillis = 220),
-        label = "originLevelBarProgress"
-    )
     Canvas(
         modifier = modifier
             .height(28.dp)
@@ -1169,7 +1116,7 @@ private fun OriginLevelBar(
         drawRoundRect(
             color = Color.White,
             topLeft = androidx.compose.ui.geometry.Offset(0f, top),
-            size = androidx.compose.ui.geometry.Size(size.width * smoothProgress, trackHeight),
+            size = androidx.compose.ui.geometry.Size(size.width * progress, trackHeight),
             cornerRadius = radius
         )
     }
