@@ -419,3 +419,75 @@ fun formatTime(ms: Long): String {
     val seconds = totalSeconds % 60
     return "%d:%02d".format(minutes, seconds)
 }
+
+
+@Composable
+fun ArtistCard(
+    artistName: String,
+    trackCount: Int,
+    artworkUri: android.net.Uri?,
+    startColor: Color,
+    endColor: Color,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(164.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(Brush.linearGradient(listOf(startColor, endColor)))
+            .border(1.dp, GlassStroke, RoundedCornerShape(22.dp))
+            .clickable(onClick = onClick)
+    ) {
+        if (artworkUri != null) {
+            AsyncImage(
+                model = artworkUri,
+                contentDescription = artistName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                startColor.copy(alpha = 0.28f),
+                                Color.Black.copy(alpha = 0.25f),
+                                Color.Black.copy(alpha = 0.82f)
+                            )
+                        )
+                    )
+            )
+        }
+
+        WaveLogoMark(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(14.dp)
+                .size(20.dp),
+            tint = Color.White.copy(alpha = 0.88f)
+        )
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(14.dp)
+        ) {
+            Text(
+                text = artistName,
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "$trackCount ${if (trackCount == 1) "track" else "tracks"}",
+                color = Color.White.copy(alpha = 0.72f),
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+    }
+}

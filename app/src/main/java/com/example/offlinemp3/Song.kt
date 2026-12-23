@@ -45,7 +45,8 @@ data class AudioOutputDevice(
 data class UserPlaylist(
     val id: String,
     val name: String,
-    val songIds: List<Long>
+    val songIds: List<Long>,
+    val coverUri: String? = null
 )
 
 data class AppSettings(
@@ -56,8 +57,24 @@ data class AppSettings(
     val folderFilterMode: FolderFilterMode = FolderFilterMode.EXCLUDE,
     val excludedFolders: Set<String> = emptySet(),
     val includedFolders: Set<String> = emptySet(),
-    val lyricsTreeUri: String? = null
+    val lyricsTreeUri: String? = null,
+    // Crossfade & typical MP3 player options
+    val crossfadeEnabled: Boolean = false,
+    val crossfadeSeconds: Int = 5,
+    val gaplessPlayback: Boolean = true,
+    val playbackSpeed: Float = 1.0f,
+    val keepScreenOnNowPlaying: Boolean = false,
+    val resumeOnHeadsetConnect: Boolean = false,
+    val showAlbumArtOnHome: Boolean = true,
+    val sortOrder: SongSortOrder = SongSortOrder.DATE_ADDED
 )
+
+enum class SongSortOrder(val label: String) {
+    DATE_ADDED("Date added"),
+    TITLE("Title A–Z"),
+    ARTIST("Artist"),
+    DURATION("Duration")
+}
 
 enum class FolderFilterMode {
     EXCLUDE,
@@ -76,7 +93,7 @@ enum class LibrarySection(val title: String) {
     ALBUMS("Albums"),
     ARTISTS("Artists"),
     FOLDERS("Folders"),
-    FAVORITES("Favorites"),
+    FAVORITES("Liked Music"),
     PLAYLISTS("Playlists")
 }
 

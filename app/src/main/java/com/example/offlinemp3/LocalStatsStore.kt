@@ -63,10 +63,12 @@ class LocalStatsStore(context: Context) {
                 val obj = arr.getJSONObject(i)
                 val idsArr = obj.optJSONArray("songIds") ?: JSONArray()
                 val ids = (0 until idsArr.length()).map { j -> idsArr.getLong(j) }
+                val cover = obj.optString("coverUri", "").takeIf { it.isNotBlank() }
                 UserPlaylist(
                     id = obj.getString("id"),
                     name = obj.getString("name"),
-                    songIds = ids
+                    songIds = ids,
+                    coverUri = cover
                 )
             }
         } catch (_: Exception) {
@@ -81,6 +83,9 @@ class LocalStatsStore(context: Context) {
             obj.put("id", p.id)
             obj.put("name", p.name)
             obj.put("songIds", JSONArray(p.songIds))
+            if (!p.coverUri.isNullOrBlank()) {
+                obj.put("coverUri", p.coverUri)
+            }
             arr.put(obj)
         }
         prefs.edit().putString("playlists_json", arr.toString()).apply()
@@ -94,12 +99,52 @@ class LocalStatsStore(context: Context) {
         return current
     }
 
+    fun renamePlaylist(playlistId: String, newName: String): List<UserPlaylist> {
+        val clean = newName.trim()
+        if (clean.isEmpty()) return getPlaylists()
+        val updated = getPlaylists().map { p ->
+            if (p.id == playlistId) p.copy(name = clean) else p
+        }
+        savePlaylists(updated)
+        return updated
+    }
+
+    fun updatePlaylistCover(playlistId: String, coverUri: String?): List<UserPlaylist> {
+        val updated = getPlaylists().map { p ->
+            if (p.id == playlistId) p.copy(coverUri = coverUri) else p
+        }
+        savePlaylists(updated)
+        return updated
+    }
+
     fun addSongToPlaylist(playlistId: String, songId: Long): List<UserPlaylist> {
         val updated = getPlaylists().map { p ->
             if (p.id == playlistId && !p.songIds.contains(songId)) {
                 p.copy(songIds = p.songIds + songId)
             } else p
         }
+        savePlaylists(updated)
+        return updated
+    }
+
+    fun setPlaylistSongs(playlistId: String, songIds: List<Long>): List<UserPlaylist> {
+        val updated = getPlaylists().map { p ->
+            if (p.id == playlistId) p.copy(songIds = songIds.distinct()) else p
+        }
+        savePlaylists(updated)
+        return updated
+    }
+
+    fun removeSongFromPlaylist(playlistId: String, songId: Long): List<UserPlaylist> {
+        val updated = getPlaylists().map { p ->
+            if (p.id == playlistId) p.copy(songIds = p.songIds.filterNot { it == songId }) else p
+        }
+        savePlaylists(updated)
+        return updated
+    }
+
+    fun deletePlaylist(playlistId: String): List<UserPlaylist> {
+        val updated = getPlaylists().filterNot { it.id == playlistId }
         savePlaylists(updated)
         return updated
     }
@@ -111,6 +156,12 @@ class LocalStatsStore(context: Context) {
         } catch (_: Exception) {
             FolderFilterMode.EXCLUDE
         }
+        val sortName = prefs.getString("song_sort_order", SongSortOrder.DATE_ADDED.name)
+        val sortOrder = try {
+            SongSortOrder.valueOf(sortName ?: SongSortOrder.DATE_ADDED.name)
+        } catch (_: Exception) {
+            SongSortOrder.DATE_ADDED
+        }
         return AppSettings(
             showLyricsPreview = prefs.getBoolean("show_lyrics_preview", true),
             highBlurBackdrop = prefs.getBoolean("high_blur_backdrop", true),
@@ -119,7 +170,15 @@ class LocalStatsStore(context: Context) {
             folderFilterMode = mode,
             excludedFolders = prefs.getStringSet("excluded_folders", emptySet())?.toSet() ?: emptySet(),
             includedFolders = prefs.getStringSet("included_folders", emptySet())?.toSet() ?: emptySet(),
-            lyricsTreeUri = prefs.getString("lyrics_tree_uri", null)
+            lyricsTreeUri = prefs.getString("lyrics_tree_uri", null),
+            crossfadeEnabled = prefs.getBoolean("crossfade_enabled", false),
+            crossfadeSeconds = prefs.getInt("crossfade_seconds", 5).coerceIn(1, 10),
+            gaplessPlayback = prefs.getBoolean("gapless_playback", true),
+            playbackSpeed = prefs.getFloat("playback_speed", 1.0f).coerceIn(0.5f, 2.0f),
+            keepScreenOnNowPlaying = prefs.getBoolean("keep_screen_on_now_playing", false),
+            resumeOnHeadsetConnect = prefs.getBoolean("resume_on_headset_connect", false),
+            showAlbumArtOnHome = prefs.getBoolean("show_album_art_on_home", true),
+            sortOrder = sortOrder
         )
     }
 
@@ -133,6 +192,14 @@ class LocalStatsStore(context: Context) {
             .putStringSet("excluded_folders", settings.excludedFolders)
             .putStringSet("included_folders", settings.includedFolders)
             .putString("lyrics_tree_uri", settings.lyricsTreeUri)
+            .putBoolean("crossfade_enabled", settings.crossfadeEnabled)
+            .putInt("crossfade_seconds", settings.crossfadeSeconds.coerceIn(1, 10))
+            .putBoolean("gapless_playback", settings.gaplessPlayback)
+            .putFloat("playback_speed", settings.playbackSpeed.coerceIn(0.5f, 2.0f))
+            .putBoolean("keep_screen_on_now_playing", settings.keepScreenOnNowPlaying)
+            .putBoolean("resume_on_headset_connect", settings.resumeOnHeadsetConnect)
+            .putBoolean("show_album_art_on_home", settings.showAlbumArtOnHome)
+            .putString("song_sort_order", settings.sortOrder.name)
             .apply()
     }
 }

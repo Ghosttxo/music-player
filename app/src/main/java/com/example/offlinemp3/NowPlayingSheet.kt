@@ -74,6 +74,12 @@ fun NowPlayingSheet(
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
+    val view = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(settings.keepScreenOnNowPlaying) {
+        val prev = view.keepScreenOn
+        if (settings.keepScreenOnNowPlaying) view.keepScreenOn = true
+        onDispose { view.keepScreenOn = prev }
+    }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val screenHeightPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }.coerceAtLeast(800f)

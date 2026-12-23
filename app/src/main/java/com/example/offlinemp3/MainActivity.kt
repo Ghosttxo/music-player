@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.audiofx.AudioEffect
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -15,9 +17,11 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -95,7 +99,7 @@ fun OfflineMusicApp() {
     }
 
     var settings by remember { mutableStateOf(store.getSettings()) }
-    var songs by remember { mutableStateOf<List<Song>>(emptyList()) }
+    var rawSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var allFolders by remember { mutableStateOf<List<MusicFolder>>(emptyList()) }
     var favorites by remember { mutableStateOf(store.getFavorites()) }
     var recentSearches by remember { mutableStateOf(store.getRecentSearches()) }
@@ -104,10 +108,22 @@ fun OfflineMusicApp() {
     var totalPlays by remember { mutableStateOf(store.getTotalPlays()) }
     var totalMinutesListened by remember { mutableStateOf(store.getTotalListenedMinutes()) }
 
+    val songs = remember(rawSongs, settings.sortOrder) {
+        when (settings.sortOrder) {
+            SongSortOrder.DATE_ADDED -> rawSongs.sortedByDescending { it.dateAddedSec }
+            SongSortOrder.TITLE -> rawSongs.sortedBy { it.title.lowercase() }
+            SongSortOrder.ARTIST -> rawSongs.sortedBy { it.artist.lowercase() }
+            SongSortOrder.DURATION -> rawSongs.sortedByDescending { it.durationMs }
+        }
+    }
+
     var activeTab by remember { mutableStateOf(AppTab.HOME) }
     var librarySection by remember { mutableStateOf(LibrarySection.ROOT) }
     var libraryFilterTitle by remember { mutableStateOf<String?>(null) }
     var libraryFilterSongs by remember { mutableStateOf<List<Song>?>(null) }
+    var openPlaylistId by remember { mutableStateOf<String?>(null) }
+    var coverPickerPlaylistId by remember { mutableStateOf<String?>(null) }
+
     var showSettings by remember { mutableStateOf(false) }
     var showFolderManager by remember { mutableStateOf(false) }
     var showNowPlaying by remember { mutableStateOf(false) }
@@ -115,7 +131,7 @@ fun OfflineMusicApp() {
 
     var currentSong by remember { mutableStateOf<Song?>(null) }
     var activeQueue by remember { mutableStateOf<List<Song>>(emptyList()) }
-    var queueSourceLabel by remember { mutableStateOf("Library") }
+    var queueSourceLabel by remember { mutableStateOf("Origin") }
     var isPlaying by remember { mutableStateOf(false) }
     var shuffleEnabled by remember { mutableStateOf(false) }
     var repeatMode by remember { mutableStateOf(0) }
@@ -125,29 +141,47 @@ fun OfflineMusicApp() {
 
     var mediaController by remember { mutableStateOf<MediaController?>(null) }
 
+    // Keep open playlist filtered songs synced whenever playlist changes
+    val openPlaylist = remember(playlists, openPlaylistId) {
+        playlists.find { it.id == openPlaylistId }
+    }
+
     // SAF Lyrics / Music Folder picker (persists across restarts)
     val lyricsFolderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
         if (uri != null) {
             try {
-                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-                context.contentResolver.takePersistableUriPermission(uri, flags)
-            } catch (_: Exception) {
-            }
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: Exception) {}
             val updated = settings.copy(lyricsTreeUri = uri.toString())
             settings = updated
             store.saveSettings(updated)
         }
     }
 
+    // Playlist cover image picker
+    val coverImageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val plId = coverPickerPlaylistId
+        coverPickerPlaylistId = null
+        if (uri != null && plId != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: Exception) {}
+            playlists = store.updatePlaylistCover(plId, uri.toString())
+        }
+    }
+
     BackHandler(
-        enabled = showNowPlaying || showFolderManager || showSettings || libraryFilterSongs != null || librarySection != LibrarySection.ROOT
+        enabled = showNowPlaying || showFolderManager || showSettings || openPlaylistId != null || libraryFilterSongs != null || librarySection != LibrarySection.ROOT
     ) {
         when {
             showNowPlaying -> showNowPlaying = false
             showFolderManager -> showFolderManager = false
             showSettings -> showSettings = false
+            openPlaylistId != null -> openPlaylistId = null
             libraryFilterSongs != null -> {
                 libraryFilterSongs = null
                 libraryFilterTitle = null
@@ -162,6 +196,7 @@ fun OfflineMusicApp() {
         future.addListener({
             val controller = future.get()
             mediaController = controller
+            controller.setPlaybackSpeed(settings.playbackSpeed)
             controller.addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(playing: Boolean) {
                     isPlaying = playing
@@ -170,7 +205,7 @@ fun OfflineMusicApp() {
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                     val mediaId = mediaItem?.mediaId?.toLongOrNull()
                     if (mediaId != null) {
-                        songs.find { it.id == mediaId }?.let {
+                        rawSongs.find { it.id == mediaId }?.let {
                             currentSong = it
                             durationMs = it.durationMs.coerceAtLeast(1L)
                             store.recordPlay(it.id)
@@ -185,10 +220,14 @@ fun OfflineMusicApp() {
         onDispose { mediaController?.release() }
     }
 
+    LaunchedEffect(settings.playbackSpeed, mediaController) {
+        mediaController?.setPlaybackSpeed(settings.playbackSpeed)
+    }
+
     fun reloadSongs(activeSettings: AppSettings = settings) {
         if (hasPermission) {
             val result = MusicRepository.loadLocalLibrary(context, activeSettings)
-            songs = result.songs
+            rawSongs = result.songs
             allFolders = result.allFolders
         }
     }
@@ -203,17 +242,37 @@ fun OfflineMusicApp() {
         reloadSongs(settings)
     }
 
-    LaunchedEffect(isPlaying, mediaController) {
+    // Playback polling + smooth Crossfade (fade-out at end / fade-in at start up to 10s)
+    LaunchedEffect(isPlaying, mediaController, settings.crossfadeEnabled, settings.crossfadeSeconds) {
         var tick = 0
         while (isPlaying) {
-            mediaController?.let {
-                positionMs = it.currentPosition.coerceAtLeast(0L)
-                durationMs = it.duration.coerceAtLeast(1L)
+            mediaController?.let { ctrl ->
+                val pos = ctrl.currentPosition.coerceAtLeast(0L)
+                val dur = ctrl.duration.coerceAtLeast(1L)
+                positionMs = pos
+                durationMs = dur
+
+                if (settings.crossfadeEnabled && dur > 4000L) {
+                    val fadeMs = (settings.crossfadeSeconds.coerceIn(1, 10) * 1000L)
+                        .coerceAtMost(dur / 3L)
+                    val remaining = (dur - pos).coerceAtLeast(0L)
+                    val vol = when {
+                        pos < fadeMs -> (pos.toFloat() / fadeMs.toFloat()).coerceIn(0.08f, 1f)
+                        remaining < fadeMs -> (remaining.toFloat() / fadeMs.toFloat()).coerceIn(0.08f, 1f)
+                        else -> 1f
+                    }
+                    ctrl.volume = vol
+                    if (remaining in 1..280 && ctrl.hasNextMediaItem()) {
+                        ctrl.seekToNextMediaItem()
+                    }
+                } else {
+                    ctrl.volume = 1f
+                }
             }
-            delay(400)
+            delay(250)
             tick++
-            if (tick % 12 == 0) {
-                store.addListenedMs(4800L)
+            if (tick % 20 == 0) {
+                store.addListenedMs(5000L)
                 totalMinutesListened = store.getTotalListenedMinutes()
             }
         }
@@ -257,6 +316,7 @@ fun OfflineMusicApp() {
         mediaController?.apply {
             setMediaItems(mediaItems, startIndex, 0L)
             shuffleModeEnabled = shuffleEnabled
+            setPlaybackSpeed(settings.playbackSpeed)
             this.repeatMode = when (repeatMode) {
                 1 -> Player.REPEAT_MODE_ONE
                 2 -> Player.REPEAT_MODE_ALL
@@ -319,21 +379,45 @@ fun OfflineMusicApp() {
                     section = librarySection,
                     filterTitle = libraryFilterTitle,
                     filterSongs = libraryFilterSongs,
+                    openPlaylist = openPlaylist,
                     onChangeSection = {
                         librarySection = it
                         libraryFilterSongs = null
                         libraryFilterTitle = null
+                        openPlaylistId = null
                     },
                     onOpenFilteredSongs = { title, list ->
                         libraryFilterTitle = title
                         libraryFilterSongs = list
+                        openPlaylistId = null
                     },
+                    onOpenPlaylist = { pl ->
+                        openPlaylistId = pl.id
+                    },
+                    onClosePlaylist = { openPlaylistId = null },
                     onClearFilter = {
                         libraryFilterTitle = null
                         libraryFilterSongs = null
                     },
                     onCreatePlaylist = { name ->
                         playlists = store.createPlaylist(name)
+                    },
+                    onRenamePlaylist = { plId, name ->
+                        playlists = store.renamePlaylist(plId, name)
+                    },
+                    onPickPlaylistCover = { plId ->
+                        coverPickerPlaylistId = plId
+                        coverImageLauncher.launch(arrayOf("image/*"))
+                    },
+                    onSetPlaylistSongs = { plId, songIds ->
+                        playlists = store.setPlaylistSongs(plId, songIds)
+                    },
+                    onRemoveSongFromPlaylist = { plId, songId ->
+                        playlists = store.removeSongFromPlaylist(plId, songId)
+                    },
+                    onDeletePlaylist = { plId ->
+                        playlists = store.deletePlaylist(plId)
+                        if (openPlaylistId == plId) openPlaylistId = null
                     },
                     onPlay = { s, q, src -> playSong(s, q, src) },
                     onOpenSettings = { showSettings = true }
@@ -399,6 +483,7 @@ fun OfflineMusicApp() {
                         if (it == AppTab.LIBRARY) {
                             libraryFilterSongs = null
                             libraryFilterTitle = null
+                            openPlaylistId = null
                         }
                     }
                 )
@@ -421,6 +506,14 @@ fun OfflineMusicApp() {
                 },
                 onOpenFolderManager = { showFolderManager = true },
                 onPickLyricsFolder = { lyricsFolderLauncher.launch(null) },
+                onOpenEqualizer = {
+                    try {
+                        val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
+                        intent.putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
+                        intent.putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+                        context.startActivity(intent)
+                    } catch (_: Exception) {}
+                },
                 onRescan = { reloadSongs(settings) },
                 onBack = { showSettings = false }
             )
@@ -443,7 +536,7 @@ fun OfflineMusicApp() {
             )
         }
 
-        // Full-Screen Now Playing Sheet (swipe-down animation handled internally by Animatable — no glitch)
+        // Full-Screen Now Playing Sheet
         AnimatedVisibility(
             visible = showNowPlaying && currentSong != null,
             enter = slideInVertically(
@@ -507,9 +600,9 @@ fun PermissionPrompt(onGrant: () -> Unit) {
     ) {
         WaveLogoMark(modifier = Modifier.size(64.dp), tint = Color.White)
         Spacer(modifier = Modifier.height(22.dp))
-        Text("Allow access to local music", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text("Welcome to Origin", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White)
         Spacer(modifier = Modifier.height(8.dp))
-        Text("100% offline. Only reads audio files stored on your phone.", color = TextMuted, fontSize = 14.sp)
+        Text("100% offline. Allow access to read audio files stored on your phone.", color = TextMuted, fontSize = 14.sp)
         Spacer(modifier = Modifier.height(24.dp))
         Button(
             onClick = onGrant,
@@ -531,13 +624,13 @@ fun HomeScreen(
     onPlay: (Song, List<Song>, String) -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    val chips = listOf("All", "Recent", "Favorites", "Short", "Long")
+    val chips = listOf("All", "Recent", "Liked", "Short", "Long")
     var selectedChip by remember { mutableStateOf("All") }
 
     val filteredSongs = remember(songs, selectedChip, recentlyPlayedIds, favorites) {
         when (selectedChip) {
             "Recent" -> recentlyPlayedIds.mapNotNull { id -> songs.find { it.id == id } }.ifEmpty { songs }
-            "Favorites" -> songs.filter { favorites.contains(it.id) }
+            "Liked" -> songs.filter { favorites.contains(it.id) }
             "Short" -> songs.filter { it.durationMs <= 180_000L }
             "Long" -> songs.filter { it.durationMs > 240_000L }
             else -> songs
@@ -549,8 +642,24 @@ fun HomeScreen(
         val list = recentlyPlayedIds.mapNotNull { id -> songs.find { it.id == id } }
         if (list.size >= 4) list.take(6) else songs.take(6)
     }
+    val artists = remember(songs) {
+        songs.groupBy { it.artist }.entries
+            .sortedByDescending { it.value.size }
+            .take(15)
+    }
     val albums = remember(songs) {
         songs.groupBy { it.album }.values.map { it.first() }.take(10)
+    }
+
+    val artistPalettes = remember {
+        listOf(
+            Color(0xFFFF7A00) to Color(0xFFFFA000),
+            Color(0xFFD92B6B) to Color(0xFF8C194F),
+            Color(0xFF2D6CDF) to Color(0xFF14357A),
+            Color(0xFF00A878) to Color(0xFF005C4B),
+            Color(0xFF8E44AD) to Color(0xFF4A235A),
+            Color(0xFFE67E22) to Color(0xFF935116)
+        )
     }
 
     val bottomPad = if (currentSong != null) 160.dp else 96.dp
@@ -572,9 +681,9 @@ fun HomeScreen(
                             .clip(RoundedCornerShape(16.dp))
                             .background(Color(0xFF1D1D24))
                             .border(1.dp, GlassStroke, RoundedCornerShape(16.dp))
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .padding(horizontal = 11.dp, vertical = 4.dp)
                     ) {
-                        Text("OFFLINE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = 1.sp)
+                        Text("ORIGIN", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = 1.4.sp)
                     }
                 }
                 Box(
@@ -720,40 +829,38 @@ fun HomeScreen(
             }
         }
 
-        item {
-            Spacer(modifier = Modifier.height(24.dp))
-            Text(
-                "Find Your Mood",
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                modifier = Modifier.padding(horizontal = 20.dp)
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                item {
-                    MoodCard("Focus", Color(0xFFFF7A00), Color(0xFFFFA000), 0) {
-                        val subset = songs.shuffled()
-                        if (subset.isNotEmpty()) onPlay(subset.first(), subset, "Focus")
+        // Artists Cards Section (replaces Find Your Mood)
+        if (artists.isNotEmpty()) {
+            item {
+                Spacer(modifier = Modifier.height(24.dp))
+                Text(
+                    "Artists",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 20.dp)
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    items(artists) { (artistName, tracks) ->
+                        val palette = artistPalettes[kotlin.math.abs(artistName.hashCode()) % artistPalettes.size]
+                        ArtistCard(
+                            artistName = artistName,
+                            trackCount = tracks.size,
+                            artworkUri = tracks.firstOrNull()?.albumArtUri,
+                            startColor = palette.first,
+                            endColor = palette.second,
+                            onClick = {
+                                if (tracks.isNotEmpty()) onPlay(tracks.first(), tracks, artistName)
+                            }
+                        )
                     }
                 }
-                item {
-                    MoodCard("Feel Good", Color(0xFFFFB800), Color(0xFFF5A300), 1) {
-                        val subset = songs.filter { favorites.contains(it.id) }.ifEmpty { songs.shuffled() }
-                        if (subset.isNotEmpty()) onPlay(subset.first(), subset, "Feel Good")
-                    }
-                }
-                item {
-                    MoodCard("Chill", Color(0xFFD92B6B), Color(0xFF8C194F), 2) {
-                        val subset = songs.filter { it.durationMs > 200_000L }.ifEmpty { songs }
-                        if (subset.isNotEmpty()) onPlay(subset.first(), subset, "Chill")
-                    }
-                }
+                Spacer(modifier = Modifier.height(26.dp))
             }
-            Spacer(modifier = Modifier.height(26.dp))
         }
 
         if (albums.isNotEmpty()) {
@@ -834,6 +941,7 @@ fun HomeScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LibraryScreen(
     songs: List<Song>,
@@ -846,15 +954,27 @@ fun LibraryScreen(
     section: LibrarySection,
     filterTitle: String?,
     filterSongs: List<Song>?,
+    openPlaylist: UserPlaylist?,
     onChangeSection: (LibrarySection) -> Unit,
     onOpenFilteredSongs: (String, List<Song>) -> Unit,
+    onOpenPlaylist: (UserPlaylist) -> Unit,
+    onClosePlaylist: () -> Unit,
     onClearFilter: () -> Unit,
     onCreatePlaylist: (String) -> Unit,
+    onRenamePlaylist: (String, String) -> Unit,
+    onPickPlaylistCover: (String) -> Unit,
+    onSetPlaylistSongs: (String, List<Long>) -> Unit,
+    onRemoveSongFromPlaylist: (String, Long) -> Unit,
+    onDeletePlaylist: (String) -> Unit,
     onPlay: (Song, List<Song>, String) -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val bottomPad = if (currentSong != null) 160.dp else 96.dp
     var showCreatePlaylist by remember { mutableStateOf(false) }
+    var actionTargetPlaylist by remember { mutableStateOf<UserPlaylist?>(null) }
+    var renameTargetPlaylist by remember { mutableStateOf<UserPlaylist?>(null) }
+    var addSongsTargetPlaylist by remember { mutableStateOf<UserPlaylist?>(null) }
+    var showPlaylistOriginMenu by remember { mutableStateOf(false) }
 
     val albumsMap = remember(songs) { songs.groupBy { it.album } }
     val artistsMap = remember(songs) { songs.groupBy { it.artist } }
@@ -872,40 +992,192 @@ fun LibraryScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (section != LibrarySection.ROOT || filterSongs != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    if (openPlaylist != null || section != LibrarySection.ROOT || filterSongs != null) {
                         IconButton(
                             onClick = {
-                                if (filterSongs != null) onClearFilter()
-                                else onChangeSection(LibrarySection.ROOT)
+                                when {
+                                    openPlaylist != null -> onClosePlaylist()
+                                    filterSongs != null -> onClearFilter()
+                                    else -> onChangeSection(LibrarySection.ROOT)
+                                }
                             }
                         ) {
                             Icon(Icons.Rounded.ArrowBackIosNew, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp))
                         }
                     }
                     Text(
-                        text = filterTitle ?: section.title,
-                        fontSize = 32.sp,
+                        text = openPlaylist?.name ?: filterTitle ?: section.title,
+                        fontSize = 30.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(SurfaceElevated)
-                        .border(1.dp, GlassStroke, CircleShape)
-                        .clickable(onClick = onOpenSettings),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = Color.White, modifier = Modifier.size(20.dp))
+
+                // Three-dot Origin popup menu inside an opened playlist
+                if (openPlaylist != null) {
+                    Box {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(SurfaceElevated)
+                                .border(1.dp, GlassStroke, CircleShape)
+                                .clickable { showPlaylistOriginMenu = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.MoreVert, contentDescription = "Playlist options", tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
+                        DropdownMenu(
+                            expanded = showPlaylistOriginMenu,
+                            onDismissRequest = { showPlaylistOriginMenu = false },
+                            modifier = Modifier.background(Color(0xF51A1A20))
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("ORIGIN MENU", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp) },
+                                onClick = {},
+                                enabled = false
+                            )
+                            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, tint = Color.White) },
+                                text = { Text("Edit playlist name", color = Color.White) },
+                                onClick = {
+                                    showPlaylistOriginMenu = false
+                                    renameTargetPlaylist = openPlaylist
+                                }
+                            )
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null, tint = Color.White) },
+                                text = { Text("Change cover image", color = Color.White) },
+                                onClick = {
+                                    showPlaylistOriginMenu = false
+                                    onPickPlaylistCover(openPlaylist.id)
+                                }
+                            )
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White) },
+                                text = { Text("Add / manage songs", color = Color.White) },
+                                onClick = {
+                                    showPlaylistOriginMenu = false
+                                    addSongsTargetPlaylist = openPlaylist
+                                }
+                            )
+                            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = AccentRose) },
+                                text = { Text("Delete playlist", color = AccentRose) },
+                                onClick = {
+                                    showPlaylistOriginMenu = false
+                                    onDeletePlaylist(openPlaylist.id)
+                                }
+                            )
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(SurfaceElevated)
+                            .border(1.dp, GlassStroke, CircleShape)
+                            .clickable(onClick = onOpenSettings),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
                 }
             }
             Spacer(modifier = Modifier.height(16.dp))
         }
 
-        if (filterSongs != null) {
+        // Opened Playlist detail view
+        if (openPlaylist != null) {
+            val plSongs = openPlaylist.songIds.mapNotNull { id -> songs.find { it.id == id } }
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(92.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Brush.linearGradient(listOf(Color(0xFF43A047), Color(0xFF1B5E20))))
+                            .border(1.dp, GlassStroke, RoundedCornerShape(18.dp))
+                            .clickable { onPickPlaylistCover(openPlaylist.id) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (!openPlaylist.coverUri.isNullOrBlank()) {
+                            AsyncImage(
+                                model = Uri.parse(openPlaylist.coverUri),
+                                contentDescription = openPlaylist.name,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Icon(Icons.Rounded.QueueMusic, contentDescription = null, tint = Color.White, modifier = Modifier.size(40.dp))
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(openPlaylist.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("${plSongs.size} songs • Origin Playlist", color = TextMuted, fontSize = 13.sp)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { if (plSongs.isNotEmpty()) onPlay(plSongs.first(), plSongs, openPlaylist.name) },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color.White),
+                                shape = RoundedCornerShape(20.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                                modifier = Modifier.height(34.dp)
+                            ) {
+                                Text("Play", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            OutlinedButton(
+                                onClick = { addSongsTargetPlaylist = openPlaylist },
+                                shape = RoundedCornerShape(20.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                modifier = Modifier.height(34.dp)
+                            ) {
+                                Text("+ Add", color = Color.White, fontSize = 13.sp)
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+            }
+
+            if (plSongs.isEmpty()) {
+                item {
+                    Text(
+                        "No songs yet. Tap + Add or the three-dot menu to add tracks.",
+                        color = TextMuted,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)
+                    )
+                }
+            } else {
+                items(plSongs) { song ->
+                    Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+                        TrackListRow(
+                            song = song,
+                            isCurrent = currentSong?.id == song.id,
+                            isPlaying = isPlaying && currentSong?.id == song.id,
+                            onClick = { onPlay(song, plSongs, openPlaylist.name) },
+                            onMoreClick = { onRemoveSongFromPlaylist(openPlaylist.id, song.id) }
+                        )
+                    }
+                }
+            }
+        } else if (filterSongs != null) {
             items(filterSongs) { song ->
                 Box(modifier = Modifier.padding(horizontal = 20.dp)) {
                     TrackListRow(
@@ -944,7 +1216,7 @@ fun LibraryScreen(
                                     )
                                     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
                                         Text(
-                                            "YOUR LISTENING EXPERIENCE",
+                                            "ORIGIN LISTENING STATS",
                                             color = Color.White.copy(alpha = 0.65f),
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.SemiBold,
@@ -965,7 +1237,7 @@ fun LibraryScreen(
                                             )
                                         }
                                         Text(
-                                            "$totalPlays plays • ${songs.size} offline songs",
+                                            "$totalPlays plays • ${songs.size} songs",
                                             color = Color.White.copy(alpha = 0.72f),
                                             fontSize = 12.sp
                                         )
@@ -1022,6 +1294,7 @@ fun LibraryScreen(
                         Spacer(modifier = Modifier.height(22.dp))
                     }
 
+                    // Favorites row removed because Liked Music is already in Playlists below
                     item {
                         Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                             LibraryNavRow(Icons.Rounded.MusicNote, "Local music", "${songs.size}") {
@@ -1035,9 +1308,6 @@ fun LibraryScreen(
                             }
                             LibraryNavRow(Icons.Rounded.Person, "Artists", "${artistsMap.size}") {
                                 onChangeSection(LibrarySection.ARTISTS)
-                            }
-                            LibraryNavRow(Icons.Rounded.Favorite, "Favorites", "${favoriteSongs.size}") {
-                                onChangeSection(LibrarySection.FAVORITES)
                             }
                         }
                         Spacer(modifier = Modifier.height(24.dp))
@@ -1067,18 +1337,24 @@ fun LibraryScreen(
                                 PlaylistGradientCard(
                                     title = "Liked Music",
                                     subtitle = "${favoriteSongs.size} songs",
+                                    coverUri = null,
                                     colors = listOf(Color(0xFFB388FF), Color(0xFF7C4DFF)),
-                                    icon = Icons.Rounded.ThumbUp
-                                ) { onChangeSection(LibrarySection.FAVORITES) }
+                                    icon = Icons.Rounded.ThumbUp,
+                                    onClick = { onChangeSection(LibrarySection.FAVORITES) },
+                                    onLongClick = {}
+                                )
                             }
                             items(playlists) { pl ->
                                 val plSongs = pl.songIds.mapNotNull { id -> songs.find { it.id == id } }
                                 PlaylistGradientCard(
                                     title = pl.name,
                                     subtitle = "${plSongs.size} songs",
+                                    coverUri = pl.coverUri,
                                     colors = listOf(Color(0xFF43A047), Color(0xFF1B5E20)),
-                                    icon = Icons.Rounded.QueueMusic
-                                ) { onOpenFilteredSongs(pl.name, plSongs) }
+                                    icon = Icons.Rounded.QueueMusic,
+                                    onClick = { onOpenPlaylist(pl) },
+                                    onLongClick = { actionTargetPlaylist = pl }
+                                )
                             }
                         }
                     }
@@ -1101,7 +1377,7 @@ fun LibraryScreen(
                     if (favoriteSongs.isEmpty()) {
                         item {
                             Text(
-                                "Tap the star on any song while playing to add it here.",
+                                "Tap the star on any song while playing to add it to Liked Music.",
                                 color = TextMuted,
                                 modifier = Modifier.padding(20.dp)
                             )
@@ -1113,7 +1389,7 @@ fun LibraryScreen(
                                     song = song,
                                     isCurrent = currentSong?.id == song.id,
                                     isPlaying = isPlaying && currentSong?.id == song.id,
-                                    onClick = { onPlay(song, favoriteSongs, "Favorites") }
+                                    onClick = { onPlay(song, favoriteSongs, "Liked Music") }
                                 )
                             }
                         }
@@ -1155,7 +1431,7 @@ fun LibraryScreen(
                         val plSongs = pl.songIds.mapNotNull { id -> songs.find { it.id == id } }
                         Box(modifier = Modifier.padding(horizontal = 20.dp)) {
                             LibraryNavRow(Icons.Rounded.QueueMusic, pl.name, "${plSongs.size} songs") {
-                                onOpenFilteredSongs(pl.name, plSongs)
+                                onOpenPlaylist(pl)
                             }
                         }
                     }
@@ -1164,6 +1440,7 @@ fun LibraryScreen(
         }
     }
 
+    // Create Playlist dialog
     if (showCreatePlaylist) {
         var name by remember { mutableStateOf("") }
         AlertDialog(
@@ -1190,6 +1467,153 @@ fun LibraryScreen(
             }
         )
     }
+
+    // Long-press Playlist quick actions sheet
+    actionTargetPlaylist?.let { target ->
+        AlertDialog(
+            onDismissRequest = { actionTargetPlaylist = null },
+            containerColor = Color(0xF51A1A20),
+            title = {
+                Column {
+                    Text(target.name, color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("ORIGIN PLAYLIST OPTIONS", color = TextMuted, fontSize = 10.sp, letterSpacing = 1.sp)
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    PlaylistMenuRow(Icons.Rounded.Edit, "Edit playlist name") {
+                        actionTargetPlaylist = null
+                        renameTargetPlaylist = target
+                    }
+                    PlaylistMenuRow(Icons.Rounded.Image, "Change cover image") {
+                        actionTargetPlaylist = null
+                        onPickPlaylistCover(target.id)
+                    }
+                    PlaylistMenuRow(Icons.Rounded.Add, "Add / manage songs") {
+                        actionTargetPlaylist = null
+                        addSongsTargetPlaylist = target
+                    }
+                    PlaylistMenuRow(Icons.Rounded.DeleteOutline, "Delete playlist", tint = AccentRose) {
+                        actionTargetPlaylist = null
+                        onDeletePlaylist(target.id)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { actionTargetPlaylist = null }) {
+                    Text("Close", color = Color.White)
+                }
+            }
+        )
+    }
+
+    // Rename Playlist dialog
+    renameTargetPlaylist?.let { target ->
+        var newName by remember(target.id) { mutableStateOf(target.name) }
+        AlertDialog(
+            onDismissRequest = { renameTargetPlaylist = null },
+            containerColor = SurfaceElevated,
+            title = { Text("Edit Playlist Name", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    placeholder = { Text("Playlist name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (newName.isNotBlank()) onRenamePlaylist(target.id, newName)
+                    renameTargetPlaylist = null
+                }) { Text("Save", color = Color.White) }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTargetPlaylist = null }) { Text("Cancel", color = TextMuted) }
+            }
+        )
+    }
+
+    // Add / Manage Songs in Playlist dialog
+    addSongsTargetPlaylist?.let { target ->
+        var selectedIds by remember(target.id) { mutableStateOf(target.songIds.toSet()) }
+        var filterQuery by remember { mutableStateOf("") }
+        val filtered = remember(songs, filterQuery) {
+            if (filterQuery.isBlank()) songs
+            else songs.filter {
+                it.title.contains(filterQuery, ignoreCase = true) ||
+                    it.artist.contains(filterQuery, ignoreCase = true)
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { addSongsTargetPlaylist = null },
+            containerColor = Color(0xF518181E),
+            title = { Text("Add Songs to ${target.name}", color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column(modifier = Modifier.heightIn(max = 380.dp)) {
+                    OutlinedTextField(
+                        value = filterQuery,
+                        onValueChange = { filterQuery = it },
+                        placeholder = { Text("Filter songs") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
+                        items(filtered) { s ->
+                            val checked = selectedIds.contains(s.id)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selectedIds = if (checked) selectedIds - s.id else selectedIds + s.id
+                                    }
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = { isOn ->
+                                        selectedIds = if (isOn) selectedIds + s.id else selectedIds - s.id
+                                    }
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(s.title, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(s.artist, color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onSetPlaylistSongs(target.id, selectedIds.toList())
+                    addSongsTargetPlaylist = null
+                }) { Text("Save (${selectedIds.size})", color = Color.White, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { addSongsTargetPlaylist = null }) { Text("Cancel", color = TextMuted) }
+            }
+        )
+    }
+}
+
+@Composable
+private fun PlaylistMenuRow(icon: ImageVector, label: String, tint: Color = Color.White, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(21.dp))
+        Spacer(modifier = Modifier.width(14.dp))
+        Text(label, color = tint, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+    }
 }
 
 @Composable
@@ -1210,15 +1634,25 @@ private fun LibraryNavRow(icon: ImageVector, title: String, subtitle: String, on
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PlaylistGradientCard(
     title: String,
     subtitle: String,
+    coverUri: String?,
     colors: List<Color>,
     icon: ImageVector,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
 ) {
-    Column(modifier = Modifier.width(142.dp).clickable(onClick = onClick)) {
+    Column(
+        modifier = Modifier
+            .width(142.dp)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
+    ) {
         Box(
             modifier = Modifier
                 .size(142.dp)
@@ -1226,7 +1660,16 @@ private fun PlaylistGradientCard(
                 .background(Brush.linearGradient(colors)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(52.dp))
+            if (!coverUri.isNullOrBlank()) {
+                AsyncImage(
+                    model = Uri.parse(coverUri),
+                    contentDescription = title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(52.dp))
+            }
         }
         Spacer(modifier = Modifier.height(8.dp))
         Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1388,6 +1831,7 @@ fun SettingsScreen(
     onUpdateSettings: (AppSettings) -> Unit,
     onOpenFolderManager: () -> Unit,
     onPickLyricsFolder: () -> Unit,
+    onOpenEqualizer: () -> Unit,
     onRescan: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -1444,15 +1888,93 @@ fun SettingsScreen(
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(18.dp)) {
             item {
+                Text("AUDIO & CROSSFADE", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(shape = RoundedCornerShape(20.dp), color = SurfaceCard, modifier = Modifier.fillMaxWidth().border(1.dp, GlassStroke, RoundedCornerShape(20.dp))) {
+                    Column {
+                        SettingsSwitchRow(
+                            icon = Icons.Rounded.GraphicEq,
+                            title = "Crossfade",
+                            subtitle = if (settings.crossfadeEnabled) "Fade between tracks (${settings.crossfadeSeconds}s)" else "Smooth fade-out and fade-in",
+                            checked = settings.crossfadeEnabled
+                        ) { onUpdateSettings(settings.copy(crossfadeEnabled = it)) }
+
+                        if (settings.crossfadeEnabled) {
+                            Column(modifier = Modifier.padding(start = 52.dp, end = 16.dp, bottom = 12.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Crossfade duration", color = TextMuted, fontSize = 12.sp)
+                                    Text("${settings.crossfadeSeconds} s", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Slider(
+                                    value = settings.crossfadeSeconds.toFloat(),
+                                    onValueChange = { onUpdateSettings(settings.copy(crossfadeSeconds = it.toInt().coerceIn(1, 10))) },
+                                    valueRange = 1f..10f,
+                                    steps = 8,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = Color.White,
+                                        activeTrackColor = Color.White,
+                                        inactiveTrackColor = Color.White.copy(alpha = 0.2f)
+                                    )
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
+
+                        SettingsSwitchRow(
+                            icon = Icons.Rounded.CompareArrows,
+                            title = "Gapless playback",
+                            subtitle = "Eliminate silence between consecutive tracks",
+                            checked = settings.gaplessPlayback
+                        ) { onUpdateSettings(settings.copy(gaplessPlayback = it)) }
+
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Speed, contentDescription = null, tint = Color.White)
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Playback speed", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                Text("Adjust tempo without changing pitch", color = TextMuted, fontSize = 12.sp)
+                            }
+                            TextButton(onClick = {
+                                val steps = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+                                val idx = steps.indexOfFirst { kotlin.math.abs(it - settings.playbackSpeed) < 0.05f }
+                                val next = steps[(idx + 1) % steps.size]
+                                onUpdateSettings(settings.copy(playbackSpeed = next))
+                            }) {
+                                Text("${settings.playbackSpeed}x", color = Color.White, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenEqualizer).padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Equalizer, contentDescription = null, tint = Color.White)
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Equalizer", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                Text("Open device audio effects & bass boost", color = TextMuted, fontSize = 12.sp)
+                            }
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = TextMuted)
+                        }
+                    }
+                }
+            }
+
+            item {
                 Text("LOCAL MUSIC & FOLDERS", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
                 Spacer(modifier = Modifier.height(8.dp))
                 Surface(shape = RoundedCornerShape(20.dp), color = SurfaceCard, modifier = Modifier.fillMaxWidth().border(1.dp, GlassStroke, RoundedCornerShape(20.dp))) {
                     Column {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(onClick = onOpenFolderManager)
-                                .padding(16.dp),
+                            modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenFolderManager).padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, tint = Color.White)
@@ -1467,10 +1989,7 @@ fun SettingsScreen(
                         HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
 
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(onClick = onPickLyricsFolder)
-                                .padding(16.dp),
+                            modifier = Modifier.fillMaxWidth().clickable(onClick = onPickLyricsFolder).padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.Rounded.Lyrics, contentDescription = null, tint = Color.White)
@@ -1484,6 +2003,27 @@ fun SettingsScreen(
                                 )
                             }
                             Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = TextMuted)
+                        }
+
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Sort, contentDescription = null, tint = Color.White)
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Default song sort order", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                Text(settings.sortOrder.label, color = TextMuted, fontSize = 12.sp)
+                            }
+                            TextButton(onClick = {
+                                val all = SongSortOrder.entries
+                                val next = all[(all.indexOf(settings.sortOrder) + 1) % all.size]
+                                onUpdateSettings(settings.copy(sortOrder = next))
+                            }) {
+                                Text("Change", color = Color.White, fontWeight = FontWeight.Bold)
+                            }
                         }
 
                         HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
@@ -1536,7 +2076,7 @@ fun SettingsScreen(
             }
 
             item {
-                Text("PLAYBACK & APPEARANCE", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+                Text("PLAYBACK & DISPLAY", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
                 Spacer(modifier = Modifier.height(8.dp))
                 Surface(shape = RoundedCornerShape(20.dp), color = SurfaceCard, modifier = Modifier.fillMaxWidth().border(1.dp, GlassStroke, RoundedCornerShape(20.dp))) {
                     Column {
@@ -1552,9 +2092,27 @@ fun SettingsScreen(
                         SettingsSwitchRow(
                             icon = Icons.Rounded.BlurOn,
                             title = "High blur atmospheric backdrop",
-                            subtitle = "Deeper Apple Music-style album blur",
+                            subtitle = "Deeper album art blur on Now Playing",
                             checked = settings.highBlurBackdrop
                         ) { onUpdateSettings(settings.copy(highBlurBackdrop = it)) }
+
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
+
+                        SettingsSwitchRow(
+                            icon = Icons.Rounded.BrightnessHigh,
+                            title = "Keep screen on in Now Playing",
+                            subtitle = "Prevent sleep while viewing lyrics or art",
+                            checked = settings.keepScreenOnNowPlaying
+                        ) { onUpdateSettings(settings.copy(keepScreenOnNowPlaying = it)) }
+
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
+
+                        SettingsSwitchRow(
+                            icon = Icons.Rounded.Headphones,
+                            title = "Resume on headset connect",
+                            subtitle = "Auto-resume when Bluetooth/wired connects",
+                            checked = settings.resumeOnHeadsetConnect
+                        ) { onUpdateSettings(settings.copy(resumeOnHeadsetConnect = it)) }
 
                         HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
 
@@ -1570,7 +2128,7 @@ fun SettingsScreen(
 
             item {
                 Box(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                    Text("Offline MP3 Player v3.0 • 100% Local", color = TextMuted, fontSize = 12.sp)
+                    Text("Origin v4.0 • 100% Local Offline Player", color = TextMuted, fontSize = 12.sp)
                 }
             }
         }
@@ -1616,7 +2174,6 @@ fun FolderManagerScreen(
         )
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Mode switcher pills
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             listOf(
                 FolderFilterMode.EXCLUDE to "Exclude Mode",
