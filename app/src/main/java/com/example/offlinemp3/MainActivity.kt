@@ -56,12 +56,33 @@ import coil.compose.AsyncImage
 import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.delay
 
+private fun outfitTypography(): Typography {
+    val base = Typography()
+    return base.copy(
+        displayLarge = base.displayLarge.copy(fontFamily = OutfitFontFamily),
+        displayMedium = base.displayMedium.copy(fontFamily = OutfitFontFamily),
+        displaySmall = base.displaySmall.copy(fontFamily = OutfitFontFamily),
+        headlineLarge = base.headlineLarge.copy(fontFamily = OutfitFontFamily),
+        headlineMedium = base.headlineMedium.copy(fontFamily = OutfitFontFamily),
+        headlineSmall = base.headlineSmall.copy(fontFamily = OutfitFontFamily),
+        titleLarge = base.titleLarge.copy(fontFamily = OutfitFontFamily),
+        titleMedium = base.titleMedium.copy(fontFamily = OutfitFontFamily),
+        titleSmall = base.titleSmall.copy(fontFamily = OutfitFontFamily),
+        bodyLarge = base.bodyLarge.copy(fontFamily = OutfitFontFamily),
+        bodyMedium = base.bodyMedium.copy(fontFamily = OutfitFontFamily),
+        bodySmall = base.bodySmall.copy(fontFamily = OutfitFontFamily),
+        labelLarge = base.labelLarge.copy(fontFamily = OutfitFontFamily),
+        labelMedium = base.labelMedium.copy(fontFamily = OutfitFontFamily),
+        labelSmall = base.labelSmall.copy(fontFamily = OutfitFontFamily)
+    )
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(
-                typography = Typography(defaultFontFamily = OutfitFontFamily),
+                typography = outfitTypography(),
                 colorScheme = darkColorScheme(
                     background = BgPureBlack,
                     surface = SurfaceCard,
