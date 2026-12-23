@@ -299,7 +299,7 @@ fun NowPlayingSheet(
                             scaleY = 1.035f + drift * 0.10f
                             alpha = 0.34f
                         }
-                        .blur(76.dp)
+                        .blur(if (settings.highBlurBackdrop) 78.dp else 62.dp)
                         .background(
                             Brush.radialGradient(
                                 listOf(ambientColorTwo.copy(alpha = 0.90f), Color.Transparent)
@@ -321,7 +321,7 @@ fun NowPlayingSheet(
                             scaleY = 1.04f - drift * 0.08f
                             alpha = 0.30f
                         }
-                        .blur(84.dp)
+                        .blur(if (settings.highBlurBackdrop) 86.dp else 68.dp)
                         .background(
                             Brush.radialGradient(
                                 listOf(ambientColorOne.copy(alpha = 0.82f), Color.Transparent)
