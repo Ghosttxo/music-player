@@ -51,7 +51,6 @@ data class UserPlaylist(
 
 data class AppSettings(
     val showLyricsPreview: Boolean = true,
-    val highBlurBackdrop: Boolean = true,
     val minDurationSeconds: Int = 10,
     val autoPlayQueue: Boolean = true,
     val folderFilterMode: FolderFilterMode = FolderFilterMode.EXCLUDE,
@@ -67,7 +66,6 @@ data class AppSettings(
     val resumeOnHeadsetConnect: Boolean = false,
     val showAlbumArtOnHome: Boolean = true,
     val sortOrder: SongSortOrder = SongSortOrder.DATE_ADDED,
-    val playerBackgroundStyle: Int = 0,
     val force120Hz: Boolean = false,
 )
 
