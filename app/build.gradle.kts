@@ -29,6 +29,31 @@ android {
     }
 }
 
+
+// The bundled Outfit font is kept compressed in source control and unpacked
+// into generated Android resources before resource processing.
+val outfitFontSource = layout.projectDirectory.file("src/main/font-assets/outfit-ascii-min.otf.gz.b64")
+val generatedOutfitRes = layout.buildDirectory.dir("generated/res/outfitFont")
+android.sourceSets.getByName("main").res.srcDir(generatedOutfitRes)
+
+val extractOutfitFont by tasks.registering {
+    inputs.file(outfitFontSource)
+    outputs.file(generatedOutfitRes.map { it.file("font/outfit.otf") })
+
+    doLast {
+        val compressed = java.util.Base64.getDecoder().decode(outfitFontSource.asFile.readText().trim())
+        val output = generatedOutfitRes.get().file("font/outfit.otf").asFile
+        output.parentFile.mkdirs()
+        java.util.zip.GZIPInputStream(java.io.ByteArrayInputStream(compressed)).use { input ->
+            output.outputStream().use { target -> input.copyTo(target) }
+        }
+    }
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(extractOutfitFont)
+}
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.10.01")
     implementation(composeBom)
