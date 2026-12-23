@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -410,6 +411,11 @@ fun NowPlayingSheet(
                                             .aspectRatio(1f)
                                             .heightIn(max = 300.dp)
                                             .scale(artScale)
+                                            .shadow(
+                                                elevation = 18.dp,
+                                                shape = RoundedCornerShape(20.dp),
+                                                clip = false
+                                            )
                                             .clip(RoundedCornerShape(20.dp))
                                             .background(SurfaceElevated)
                                     )
