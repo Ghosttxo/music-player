@@ -243,7 +243,7 @@ object MusicRepository {
     }
 
     private fun parseLyricsText(rawText: String): List<LyricLine> {
-        val textClean = rawText.removePrefix("﻿")
+        val textClean = rawText.removePrefix("\uFEFF")
         val regex = Regex("""\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?](.*)""")
         val synced = mutableListOf<LyricLine>()
 
@@ -307,7 +307,7 @@ object MusicRepository {
             var pos = 0
             while (pos + 10 <= totalRead) {
                 val frameId = String(tagBytes, pos, 4, Charsets.ISO_8859_1)
-                if (frameId[0] == ' ') break
+                if (frameId[0] == '\u0000') break
                 val frameSize = if (majorVersion >= 4) {
                     ((tagBytes[pos + 4].toInt() and 0x7F) shl 21) or
                         ((tagBytes[pos + 5].toInt() and 0x7F) shl 14) or

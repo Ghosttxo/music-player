@@ -22,13 +22,11 @@ class LocalStatsStore(context: Context) {
 
     fun getRecentSearches(): List<String> {
         val raw = prefs.getString("recent_searches", "") ?: ""
-        return raw.split("
-").filter { it.isNotBlank() }
+        return raw.split("\n").filter { it.isNotBlank() }
     }
 
     fun saveRecentSearches(items: List<String>) {
-        prefs.edit().putString("recent_searches", items.take(10).joinToString("
-")).apply()
+        prefs.edit().putString("recent_searches", items.take(10).joinToString("\n")).apply()
     }
 
     fun getRecentlyPlayedIds(): List<Long> {
