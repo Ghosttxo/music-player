@@ -763,17 +763,34 @@ fun HomeScreen(
             ) {
                 items(chips) { chip ->
                     val selected = chip == selectedChip
+                    val pillTransition = updateTransition(targetState = selected, label = "homeCategoryPill")
+                    val pillColor by pillTransition.animateColor(
+                        transitionSpec = { spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy) },
+                        label = "pillColor"
+                    ) { active -> if (active) Color.White else SurfaceCard }
+                    val textColor by pillTransition.animateColor(
+                        transitionSpec = { spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy) },
+                        label = "pillTextColor"
+                    ) { active -> if (active) Color.Black else Color.White }
+                    val pillScale by pillTransition.animateFloat(
+                        transitionSpec = { spring(stiffness = Spring.StiffnessMedium, dampingRatio = Spring.DampingRatioNoBouncy) },
+                        label = "pillScale"
+                    ) { active -> if (active) 1f else 0.97f }
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(if (selected) Color.White else SurfaceCard)
-                            .border(1.dp, if (selected) Color.White else Color(0xFF2A2A30), RoundedCornerShape(22.dp))
+                            .graphicsLayer {
+                                scaleX = pillScale
+                                scaleY = pillScale
+                            }
+                            .clip(CircleShape)
+                            .background(pillColor)
+                            .border(1.dp, if (selected) Color.White else Color(0xFF2A2A30), CircleShape)
                             .clickable { selectedChip = chip }
-                            .padding(horizontal = 18.dp, vertical = 9.dp)
+                            .padding(horizontal = 19.dp, vertical = 10.dp)
                     ) {
                         Text(
                             chip,
-                            color = if (selected) Color.Black else Color.White,
+                            color = textColor,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold
                         )
