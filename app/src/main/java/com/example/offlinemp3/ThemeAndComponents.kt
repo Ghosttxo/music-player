@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +43,28 @@ val TextPrimary = Color(0xFFFFFFFF)
 val TextMuted = Color(0xFF9A9AA3)
 val AccentWhite = Color(0xFFFFFFFF)
 val AccentRose = Color(0xFFFA2D48)
+
+val LocalLiquidGlassEnabled = staticCompositionLocalOf { false }
+
+/** Lightweight glass treatment: layered tint, soft top sheen and a restrained rim. */
+@Composable
+fun Modifier.originGlass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(20.dp)): Modifier {
+    if (!LocalLiquidGlassEnabled.current) return this
+    return this
+        .clip(shape)
+        .background(
+            Brush.linearGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.15f),
+                    Color(0xFF8E9AB8).copy(alpha = 0.055f),
+                    Color.White.copy(alpha = 0.025f)
+                )
+            )
+        )
+        .border(1.dp, Brush.linearGradient(
+            listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.09f), Color.White.copy(alpha = 0.24f))
+        ), shape)
+}
 
 @Composable
 fun WaveLogoMark(modifier: Modifier = Modifier, tint: Color = Color.White) {
@@ -154,8 +177,9 @@ fun TrackListRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .originGlass(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -242,6 +266,7 @@ fun FloatingMiniPlayer(
         modifier = Modifier
             .fillMaxWidth()
             .height(60.dp)
+            .originGlass(RoundedCornerShape(22.dp))
             .border(1.dp, GlassStroke, RoundedCornerShape(22.dp))
             .clickable(onClick = onOpenFull)
     ) {
@@ -331,6 +356,7 @@ fun LiquidGlassBottomDock(
             modifier = Modifier
                 .weight(1f)
                 .height(60.dp)
+                .originGlass(RoundedCornerShape(32.dp))
                 .border(1.dp, GlassStroke, RoundedCornerShape(32.dp))
         ) {
             Row(
