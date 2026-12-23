@@ -54,7 +54,10 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import coil.compose.AsyncImage
 import com.google.common.util.concurrent.MoreExecutors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private fun outfitTypography(): Typography {
     val base = Typography()
@@ -192,9 +195,18 @@ fun OfflineMusicApp() {
         coverPickerPlaylistId = null
         if (uri != null && plId != null) {
             try {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
             } catch (_: Exception) {}
             playlists = store.updatePlaylistCover(plId, uri.toString())
+        }
+    }
+
+    LaunchedEffect(coverPickerPlaylistId) {
+        if (coverPickerPlaylistId != null) {
+            coverImageLauncher.launch(arrayOf("image/*"))
         }
     }
 
@@ -248,9 +260,11 @@ fun OfflineMusicApp() {
         mediaController?.setPlaybackSpeed(settings.playbackSpeed)
     }
 
-    fun reloadSongs(activeSettings: AppSettings = settings) {
+    suspend fun reloadSongs(activeSettings: AppSettings = settings) {
         if (hasPermission) {
-            val result = MusicRepository.loadLocalLibrary(context, activeSettings)
+            val result = withContext(Dispatchers.IO) {
+                MusicRepository.loadLocalLibrary(context, activeSettings)
+            }
             rawSongs = result.songs
             allFolders = result.allFolders
         }
@@ -265,6 +279,8 @@ fun OfflineMusicApp() {
     ) {
         reloadSongs(settings)
     }
+
+    val appScope = rememberCoroutineScope()
 
     // Playback polling + smooth Crossfade (fade-out at end / fade-in at start up to 10s)
     LaunchedEffect(isPlaying, mediaController, settings.crossfadeEnabled, settings.crossfadeSeconds) {
@@ -528,7 +544,7 @@ fun OfflineMusicApp() {
                         context.startActivity(intent)
                     } catch (_: Exception) {}
                 },
-                onRescan = { reloadSongs(settings) },
+                onRescan = { appScope.launch { reloadSongs(settings) } },
                 onBack = { showSettings = false }
             )
         }
@@ -1025,14 +1041,16 @@ fun LibraryScreen(
                             Icon(Icons.Rounded.ArrowBackIosNew, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp))
                         }
                     }
-                    Text(
-                        text = openPlaylist?.name ?: filterTitle ?: section.title,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (openPlaylist == null) {
+                        Text(
+                            text = filterTitle ?: section.title,
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
                 // Three-dot Origin popup menu inside an opened playlist
@@ -1052,14 +1070,10 @@ fun LibraryScreen(
                         DropdownMenu(
                             expanded = showPlaylistOriginMenu,
                             onDismissRequest = { showPlaylistOriginMenu = false },
-                            modifier = Modifier.background(Color(0xF51A1A20))
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(Color(0xF51A1A20))
                         ) {
-                            DropdownMenuItem(
-                                text = { Text("ORIGIN MENU", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp) },
-                                onClick = {},
-                                enabled = false
-                            )
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
                             DropdownMenuItem(
                                 leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, tint = Color.White) },
                                 text = { Text("Edit playlist name", color = Color.White) },
@@ -1116,60 +1130,84 @@ fun LibraryScreen(
         if (openPlaylist != null) {
             val plSongs = openPlaylist.songIds.mapNotNull { id -> songs.find { it.id == id } }
             item {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 24.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(92.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(Brush.linearGradient(listOf(Color(0xFF43A047), Color(0xFF1B5E20))))
-                            .border(1.dp, Color(0xFF2A2A30), RoundedCornerShape(18.dp))
+                            .fillMaxWidth(0.86f)
+                            .aspectRatio(1f)
+                            .heightIn(max = 320.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(Brush.linearGradient(listOf(Color(0xFF7546B8), Color(0xFFDA4B9D))))
                             .clickable { onPickPlaylistCover(openPlaylist.id) },
                         contentAlignment = Alignment.Center
                     ) {
                         if (!openPlaylist.coverUri.isNullOrBlank()) {
                             AsyncImage(
                                 model = Uri.parse(openPlaylist.coverUri),
-                                contentDescription = openPlaylist.name,
+                                contentDescription = "Change cover for ${openPlaylist.name}",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else {
-                            Icon(Icons.Rounded.QueueMusic, contentDescription = null, tint = Color.White, modifier = Modifier.size(40.dp))
+                            Icon(Icons.Rounded.QueueMusic, contentDescription = null, tint = Color.White, modifier = Modifier.size(76.dp))
+                        }
+                        Box(
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).size(36.dp)
+                                .clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Edit, contentDescription = "Change playlist cover", tint = Color.White, modifier = Modifier.size(18.dp))
                         }
                     }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(openPlaylist.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text("${plSongs.size} songs • Origin Playlist", color = TextMuted, fontSize = 13.sp)
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = { if (plSongs.isNotEmpty()) onPlay(plSongs.first(), plSongs, openPlaylist.name) },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color.White),
-                                shape = RoundedCornerShape(20.dp),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                                modifier = Modifier.height(34.dp)
-                            ) {
-                                Text("Play", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                            OutlinedButton(
-                                onClick = { addSongsTargetPlaylist = openPlaylist },
-                                shape = RoundedCornerShape(20.dp),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                                modifier = Modifier.height(34.dp)
-                            ) {
-                                Text("+ Add", color = Color.White, fontSize = 13.sp)
-                            }
+                    Spacer(modifier = Modifier.height(22.dp))
+                    Text(openPlaylist.name, color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text("Playlist", color = TextMuted, fontSize = 17.sp)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("Playlist · ${plSongs.size} Tracks", color = TextMuted, fontSize = 13.sp)
+                    Spacer(modifier = Modifier.height(22.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        IconButton(
+                            onClick = {
+                                if (plSongs.isNotEmpty()) {
+                                    val shuffled = plSongs.shuffled()
+                                    onPlay(shuffled.first(), shuffled, openPlaylist.name)
+                                }
+                            },
+                            modifier = Modifier.size(54.dp).clip(CircleShape).background(SurfaceElevated)
+                        ) {
+                            Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle playlist", tint = Color.White)
+                        }
+                        Button(
+                            onClick = { if (plSongs.isNotEmpty()) onPlay(plSongs.first(), plSongs, openPlaylist.name) },
+                            enabled = plSongs.isNotEmpty(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, disabledContainerColor = Color.White.copy(alpha = 0.35f)),
+                            shape = RoundedCornerShape(32.dp),
+                            contentPadding = PaddingValues(vertical = 14.dp),
+                            modifier = Modifier.weight(1f).height(56.dp)
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.Black, modifier = Modifier.size(24.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text("Play", color = Color.Black, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        IconButton(
+                            onClick = { addSongsTargetPlaylist = openPlaylist },
+                            modifier = Modifier.size(54.dp).clip(CircleShape).background(SurfaceElevated)
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = "Add songs", tint = Color.White)
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(22.dp))
             }
 
             if (plSongs.isEmpty()) {
@@ -1489,12 +1527,7 @@ fun LibraryScreen(
         AlertDialog(
             onDismissRequest = { actionTargetPlaylist = null },
             containerColor = Color(0xF51A1A20),
-            title = {
-                Column {
-                    Text(target.name, color = Color.White, fontWeight = FontWeight.Bold)
-                    Text("ORIGIN PLAYLIST OPTIONS", color = TextMuted, fontSize = 10.sp, letterSpacing = 1.sp)
-                }
-            },
+            title = { Text(target.name, color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     PlaylistMenuRow(Icons.Rounded.Edit, "Edit playlist name") {
