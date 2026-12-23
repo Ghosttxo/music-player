@@ -340,7 +340,7 @@ fun LiquidGlassBottomDock(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                listOf(AppTab.HOME, AppTab.LIBRARY).forEach { tab ->
+                listOf(AppTab.HOME, AppTab.LIBRARY, AppTab.SONGS).forEach { tab ->
                     val selected = activeTab == tab
                     val bgColor by animateColorAsState(
                         targetValue = if (selected) Color.White.copy(alpha = 0.16f) else Color.Transparent,
@@ -371,7 +371,7 @@ fun LiquidGlassBottomDock(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = if (tab == AppTab.HOME) Icons.Rounded.Home else Icons.Rounded.MusicNote,
+                            imageVector = when (tab) {\n                                AppTab.HOME -> Icons.Rounded.Home\n                                AppTab.LIBRARY -> Icons.Rounded.LibraryMusic\n                                AppTab.SONGS -> Icons.Rounded.MusicNote\n                                AppTab.SEARCH -> Icons.Rounded.Search\n                            },
                             contentDescription = tab.label,
                             tint = iconTint,
                             modifier = Modifier.size(22.dp)
