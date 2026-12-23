@@ -322,14 +322,14 @@ fun NowPlayingSheet(
                                     contentDescription = song.album,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
-                                        .fillMaxWidth(0.76f)
+                                        .fillMaxWidth(0.88f)
                                         .aspectRatio(1f)
-                                        .heightIn(max = 250.dp)
+                                        .heightIn(max = 300.dp)
                                         .scale(artScale)
                                         .clip(RoundedCornerShape(20.dp))
                                         .background(SurfaceElevated)
                                 )
-                                Spacer(modifier = Modifier.height(14.dp))
+                                Spacer(modifier = Modifier.height(26.dp))
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
