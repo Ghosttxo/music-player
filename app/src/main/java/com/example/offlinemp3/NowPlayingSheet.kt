@@ -14,6 +14,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
@@ -245,12 +248,28 @@ fun NowPlayingSheet(
 
         // Album artwork is optional in the background, not forced on every style.
         if (!isLowRamDevice && (settings.playerBackgroundStyle == 0 || settings.playerBackgroundStyle == 2)) {
-            AsyncImage(
-                model = song.albumArtUri,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().blur(if (settings.highBlurBackdrop) 24.dp else 12.dp)
-            )
+            AnimatedContent(
+                targetState = song.albumArtUri,
+                transitionSpec = {
+                    fadeIn(tween(620)) togetherWith fadeOut(tween(420))
+                },
+                label = "ambientArtworkBackdrop"
+            ) { artworkUri ->
+                AsyncImage(
+                    model = artworkUri,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val drift = (glowPulse - 0.82f) * 0.08f
+                            scaleX = 1.08f + drift
+                            scaleY = 1.08f + drift
+                            alpha = 0.92f
+                        }
+                        .blur(if (settings.highBlurBackdrop) 20.dp else 12.dp)
+                )
+            }
         }
         Box(
             modifier = Modifier.fillMaxSize().background(
@@ -324,8 +343,8 @@ fun NowPlayingSheet(
                                 AnimatedContent(
                                     targetState = song.albumArtUri,
                                     transitionSpec = {
-                                        (fadeIn(tween(180)) + scaleIn(initialScale = 0.96f, animationSpec = tween(180))) togetherWith
-                                            fadeOut(tween(120))
+                                        (fadeIn(tween(220)) + slideInHorizontally { it / 5 } + scaleIn(initialScale = 0.98f, animationSpec = tween(220))) togetherWith
+                                            (fadeOut(tween(160)) + slideOutHorizontally { -it / 6 })
                                     },
                                     label = "songArtworkTransition"
                                 ) { artworkUri ->
@@ -351,8 +370,8 @@ fun NowPlayingSheet(
                                     AnimatedContent(
                                         targetState = song,
                                         transitionSpec = {
-                                            (fadeIn(tween(170)) + slideInVertically { it / 8 }) togetherWith
-                                                (fadeOut(tween(110)) + slideOutVertically { -it / 10 })
+                                            (fadeIn(tween(190)) + slideInHorizontally { it / 5 }) togetherWith
+                                                (fadeOut(tween(140)) + slideOutHorizontally { -it / 6 })
                                         },
                                         label = "songMetadataTransition",
                                         modifier = Modifier.weight(1f)
@@ -593,34 +612,12 @@ fun NowPlayingSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            Box {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .fillMaxWidth()
-                        .height(7.dp)
-                        .graphicsLayer { alpha = 0.18f + (glowPulse - 0.82f) * 0.22f }
-                        .blur(8.dp)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Color(0xFFB45BFF), Color.White, Color(0xFFFA5D78)),
-                                startX = 0f,
-                                endX = 900f
-                            ),
-                            RoundedCornerShape(50)
-                        )
-                )
-                Slider(
-                    value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),
-                    onValueChange = { onSeek(it.toLong()) },
-                    valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
-                    colors = SliderDefaults.colors(
-                        thumbColor = Color.White,
-                        activeTrackColor = Color.White.copy(alpha = 0.96f),
-                        inactiveTrackColor = Color.White.copy(alpha = 0.22f)
-                    )
-                )
-            }
+            OriginLevelBar(
+                value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),
+                valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
+                onValueChange = { onSeek(it.toLong()) },
+                modifier = Modifier.fillMaxWidth()
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -820,14 +817,14 @@ fun NowPlayingSheet(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.VolumeUp, contentDescription = null, tint = TextMuted, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Slider(
+                        OriginLevelBar(
                             value = curVol,
+                            valueRange = 0f..maxVol.toFloat(),
                             onValueChange = {
                                 curVol = it
                                 audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, it.toInt(), 0)
                             },
-                            valueRange = 0f..maxVol.toFloat(),
-                            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White)
+                            modifier = Modifier.weight(1f)
                         )
                     }
                     techInfo?.let { info ->
@@ -1026,5 +1023,48 @@ private fun InfoRow(label: String, value: String) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, color = TextMuted, fontSize = 13.sp)
         Text(value, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+
+@Composable
+private fun OriginLevelBar(
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val range = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.001f)
+    val progress = ((value - valueRange.start) / range).coerceIn(0f, 1f)
+    Canvas(
+        modifier = modifier
+            .height(28.dp)
+            .pointerInput(valueRange) {
+                detectTapGestures { point ->
+                    onValueChange(valueRange.start + (point.x / size.width.coerceAtLeast(1) * range).coerceIn(0f, range))
+                }
+            }
+            .pointerInput(valueRange) {
+                detectDragGestures { change, _ ->
+                    change.consume()
+                    onValueChange(valueRange.start + (change.position.x / size.width.coerceAtLeast(1) * range).coerceIn(0f, range))
+                }
+            }
+    ) {
+        val trackHeight = 8.dp.toPx()
+        val top = (size.height - trackHeight) / 2f
+        val radius = androidx.compose.ui.geometry.CornerRadius(trackHeight / 2f)
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.28f),
+            topLeft = androidx.compose.ui.geometry.Offset(0f, top),
+            size = androidx.compose.ui.geometry.Size(size.width, trackHeight),
+            cornerRadius = radius
+        )
+        drawRoundRect(
+            color = Color.White,
+            topLeft = androidx.compose.ui.geometry.Offset(0f, top),
+            size = androidx.compose.ui.geometry.Size(size.width * progress, trackHeight),
+            cornerRadius = radius
+        )
     }
 }
