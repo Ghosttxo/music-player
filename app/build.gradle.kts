@@ -1,3 +1,7 @@
+import java.util.Base64
+import java.util.zip.GZIPInputStream
+import java.io.ByteArrayInputStream
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -41,10 +45,10 @@ val extractOutfitFont by tasks.registering {
     outputs.file(generatedOutfitRes.map { it.file("font/outfit.otf") })
 
     doLast {
-        val compressed = java.util.Base64.getDecoder().decode(outfitFontSource.asFile.readText().trim())
+        val compressed = Base64.getDecoder().decode(outfitFontSource.asFile.readText().trim())
         val output = generatedOutfitRes.get().file("font/outfit.otf").asFile
         output.parentFile.mkdirs()
-        java.util.zip.GZIPInputStream(java.io.ByteArrayInputStream(compressed)).use { input ->
+        GZIPInputStream(ByteArrayInputStream(compressed)).use { input ->
             output.outputStream().use { target -> input.copyTo(target) }
         }
     }
