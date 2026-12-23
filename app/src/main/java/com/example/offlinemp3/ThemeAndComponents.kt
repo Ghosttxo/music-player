@@ -371,7 +371,12 @@ fun LiquidGlassBottomDock(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = when (tab) {\n                                AppTab.HOME -> Icons.Rounded.Home\n                                AppTab.LIBRARY -> Icons.Rounded.LibraryMusic\n                                AppTab.SONGS -> Icons.Rounded.MusicNote\n                                AppTab.SEARCH -> Icons.Rounded.Search\n                            },
+                            imageVector = when (tab) {
+                                AppTab.HOME -> Icons.Rounded.Home
+                                AppTab.LIBRARY -> Icons.Rounded.LibraryMusic
+                                AppTab.SONGS -> Icons.Rounded.MusicNote
+                                AppTab.SEARCH -> Icons.Rounded.Search
+                            },
                             contentDescription = tab.label,
                             tint = iconTint,
                             modifier = Modifier.size(22.dp)
