@@ -22,11 +22,13 @@ class LocalStatsStore(context: Context) {
 
     fun getRecentSearches(): List<String> {
         val raw = prefs.getString("recent_searches", "") ?: ""
-        return raw.split("\n").filter { it.isNotBlank() }
+        return raw.split("
+").filter { it.isNotBlank() }
     }
 
     fun saveRecentSearches(items: List<String>) {
-        prefs.edit().putString("recent_searches", items.take(10).joinToString("\n")).apply()
+        prefs.edit().putString("recent_searches", items.take(10).joinToString("
+")).apply()
     }
 
     fun getRecentlyPlayedIds(): List<Long> {
@@ -104,18 +106,22 @@ class LocalStatsStore(context: Context) {
         return updated
     }
 
-    fun deletePlaylist(playlistId: String): List<UserPlaylist> {
-        val updated = getPlaylists().filterNot { it.id == playlistId }
-        savePlaylists(updated)
-        return updated
-    }
-
     fun getSettings(): AppSettings {
+        val modeName = prefs.getString("folder_filter_mode", FolderFilterMode.EXCLUDE.name)
+        val mode = try {
+            FolderFilterMode.valueOf(modeName ?: FolderFilterMode.EXCLUDE.name)
+        } catch (_: Exception) {
+            FolderFilterMode.EXCLUDE
+        }
         return AppSettings(
             showLyricsPreview = prefs.getBoolean("show_lyrics_preview", true),
             highBlurBackdrop = prefs.getBoolean("high_blur_backdrop", true),
             minDurationSeconds = prefs.getInt("min_duration_sec", 10),
-            autoPlayQueue = prefs.getBoolean("autoplay_queue", true)
+            autoPlayQueue = prefs.getBoolean("autoplay_queue", true),
+            folderFilterMode = mode,
+            excludedFolders = prefs.getStringSet("excluded_folders", emptySet())?.toSet() ?: emptySet(),
+            includedFolders = prefs.getStringSet("included_folders", emptySet())?.toSet() ?: emptySet(),
+            lyricsTreeUri = prefs.getString("lyrics_tree_uri", null)
         )
     }
 
@@ -125,6 +131,10 @@ class LocalStatsStore(context: Context) {
             .putBoolean("high_blur_backdrop", settings.highBlurBackdrop)
             .putInt("min_duration_sec", settings.minDurationSeconds)
             .putBoolean("autoplay_queue", settings.autoPlayQueue)
+            .putString("folder_filter_mode", settings.folderFilterMode.name)
+            .putStringSet("excluded_folders", settings.excludedFolders)
+            .putStringSet("included_folders", settings.includedFolders)
+            .putString("lyrics_tree_uri", settings.lyricsTreeUri)
             .apply()
     }
 }

@@ -2,7 +2,6 @@ package com.example.offlinemp3
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -84,7 +83,7 @@ fun MoodCard(
             val c = Offset(size.width * 0.5f, size.height * 0.44f)
             val lineColor = Color.White.copy(alpha = 0.65f)
             when (patternType) {
-                0 -> { // Concentric circles (Focus)
+                0 -> {
                     listOf(0.14f, 0.27f, 0.40f).forEach { r ->
                         drawCircle(
                             color = lineColor,
@@ -94,7 +93,7 @@ fun MoodCard(
                         )
                     }
                 }
-                1 -> { // 4-point star (Feel Good)
+                1 -> {
                     val rOuter = size.minDimension * 0.36f
                     val rInner = size.minDimension * 0.09f
                     val path = Path().apply {
@@ -107,7 +106,7 @@ fun MoodCard(
                     }
                     drawPath(path, color = lineColor, style = Stroke(width = 3.5f))
                 }
-                else -> { // Heart / Waves (Late Night / Chill)
+                else -> {
                     listOf(-26f, 0f, 26f).forEach { offsetY ->
                         val y = c.y + offsetY
                         val p = Path().apply {
@@ -297,7 +296,6 @@ fun FloatingMiniPlayer(
                     )
                 }
             }
-            // Hairline progress indicator inside pill
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -317,10 +315,6 @@ fun FloatingMiniPlayer(
     }
 }
 
-/**
- * Matches the video's liquid-glass bottom dock:
- * main rounded pill (Home, Library) + detached circular Search pill on the right.
- */
 @Composable
 fun LiquidGlassBottomDock(
     activeTab: AppTab,
@@ -394,7 +388,6 @@ fun LiquidGlassBottomDock(
             }
         }
 
-        // Detached circular Search button (matches video bottom-right pill)
         val searchSelected = activeTab == AppTab.SEARCH
         val searchBg by animateColorAsState(
             targetValue = if (searchSelected) Color.White.copy(alpha = 0.22f) else GlassFill,

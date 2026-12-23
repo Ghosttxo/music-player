@@ -2,6 +2,7 @@ package com.example.offlinemp3
 
 import android.Manifest
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -13,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -94,6 +96,7 @@ fun OfflineMusicApp() {
 
     var settings by remember { mutableStateOf(store.getSettings()) }
     var songs by remember { mutableStateOf<List<Song>>(emptyList()) }
+    var allFolders by remember { mutableStateOf<List<MusicFolder>>(emptyList()) }
     var favorites by remember { mutableStateOf(store.getFavorites()) }
     var recentSearches by remember { mutableStateOf(store.getRecentSearches()) }
     var recentlyPlayedIds by remember { mutableStateOf(store.getRecentlyPlayedIds()) }
@@ -106,6 +109,7 @@ fun OfflineMusicApp() {
     var libraryFilterTitle by remember { mutableStateOf<String?>(null) }
     var libraryFilterSongs by remember { mutableStateOf<List<Song>?>(null) }
     var showSettings by remember { mutableStateOf(false) }
+    var showFolderManager by remember { mutableStateOf(false) }
     var showNowPlaying by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
 
@@ -121,10 +125,28 @@ fun OfflineMusicApp() {
 
     var mediaController by remember { mutableStateOf<MediaController?>(null) }
 
-    // Back gesture handling priority: Now Playing -> Settings -> Library sub-view
-    BackHandler(enabled = showNowPlaying || showSettings || libraryFilterSongs != null || librarySection != LibrarySection.ROOT) {
+    // SAF Lyrics / Music Folder picker (persists across restarts)
+    val lyricsFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                context.contentResolver.takePersistableUriPermission(uri, flags)
+            } catch (_: Exception) {
+            }
+            val updated = settings.copy(lyricsTreeUri = uri.toString())
+            settings = updated
+            store.saveSettings(updated)
+        }
+    }
+
+    BackHandler(
+        enabled = showNowPlaying || showFolderManager || showSettings || libraryFilterSongs != null || librarySection != LibrarySection.ROOT
+    ) {
         when {
             showNowPlaying -> showNowPlaying = false
+            showFolderManager -> showFolderManager = false
             showSettings -> showSettings = false
             libraryFilterSongs != null -> {
                 libraryFilterSongs = null
@@ -163,14 +185,22 @@ fun OfflineMusicApp() {
         onDispose { mediaController?.release() }
     }
 
-    fun reloadSongs() {
+    fun reloadSongs(activeSettings: AppSettings = settings) {
         if (hasPermission) {
-            songs = MusicRepository.loadLocalSongs(context, settings.minDurationSeconds)
+            val result = MusicRepository.loadLocalLibrary(context, activeSettings)
+            songs = result.songs
+            allFolders = result.allFolders
         }
     }
 
-    LaunchedEffect(hasPermission, settings.minDurationSeconds) {
-        reloadSongs()
+    LaunchedEffect(
+        hasPermission,
+        settings.minDurationSeconds,
+        settings.folderFilterMode,
+        settings.excludedFolders,
+        settings.includedFolders
+    ) {
+        reloadSongs(settings)
     }
 
     LaunchedEffect(isPlaying, mediaController) {
@@ -182,7 +212,7 @@ fun OfflineMusicApp() {
             }
             delay(400)
             tick++
-            if (tick % 12 == 0) { // ~5 sec
+            if (tick % 12 == 0) {
                 store.addListenedMs(4800L)
                 totalMinutesListened = store.getTotalListenedMinutes()
             }
@@ -262,7 +292,6 @@ fun OfflineMusicApp() {
             .fillMaxSize()
             .background(BgPureBlack)
     ) {
-        // Main Tab Content with smooth crossfade
         AnimatedContent(
             targetState = activeTab,
             transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -277,11 +306,7 @@ fun OfflineMusicApp() {
                     currentSong = currentSong,
                     isPlaying = isPlaying,
                     onPlay = { s, q, src -> playSong(s, q, src) },
-                    onOpenSettings = { showSettings = true },
-                    onOpenLibraryFavorites = {
-                        activeTab = AppTab.LIBRARY
-                        librarySection = LibrarySection.FAVORITES
-                    }
+                    onOpenSettings = { showSettings = true }
                 )
                 tab == AppTab.LIBRARY -> LibraryScreen(
                     songs = songs,
@@ -341,8 +366,7 @@ fun OfflineMusicApp() {
             }
         }
 
-        // Stacked Mini-Player + Liquid Glass Bottom Dock
-        if (!showSettings) {
+        if (!showSettings && !showFolderManager) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -381,35 +405,52 @@ fun OfflineMusicApp() {
             }
         }
 
-        // Settings Screen Overlay (matches video 01:12-01:16)
+        // Settings Screen
         AnimatedVisibility(
-            visible = showSettings,
+            visible = showSettings && !showFolderManager,
             enter = slideInHorizontally(initialOffsetX = { it }) + fadeIn(),
             exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut()
         ) {
             SettingsScreen(
                 settings = settings,
                 songCount = songs.size,
+                totalFoldersCount = allFolders.size,
                 onUpdateSettings = {
                     settings = it
                     store.saveSettings(it)
                 },
-                onRescan = { reloadSongs() },
+                onOpenFolderManager = { showFolderManager = true },
+                onPickLyricsFolder = { lyricsFolderLauncher.launch(null) },
+                onRescan = { reloadSongs(settings) },
                 onBack = { showSettings = false }
             )
         }
 
-        // Full-Screen Now Playing Sheet (Artwork / Synced Lyrics / Queue)
+        // Include / Exclude Folder Manager Screen
+        AnimatedVisibility(
+            visible = showFolderManager,
+            enter = slideInHorizontally(initialOffsetX = { it }) + fadeIn(),
+            exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut()
+        ) {
+            FolderManagerScreen(
+                folders = allFolders,
+                settings = settings,
+                onUpdateSettings = { updated ->
+                    settings = updated
+                    store.saveSettings(updated)
+                },
+                onBack = { showFolderManager = false }
+            )
+        }
+
+        // Full-Screen Now Playing Sheet (swipe-down animation handled internally by Animatable — no glitch)
         AnimatedVisibility(
             visible = showNowPlaying && currentSong != null,
             enter = slideInVertically(
                 initialOffsetY = { it },
-                animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
-            ) + fadeIn(),
-            exit = slideOutVertically(
-                targetOffsetY = { it },
-                animationSpec = spring(stiffness = Spring.StiffnessMedium)
-            ) + fadeOut()
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
+            ) + fadeIn(tween(180)),
+            exit = fadeOut(tween(120))
         ) {
             currentSong?.let { song ->
                 NowPlayingSheet(
@@ -449,6 +490,7 @@ fun OfflineMusicApp() {
                     onAddToPlaylist = { plId, sId -> playlists = store.addSongToPlaylist(plId, sId) },
                     onCreatePlaylistWithSong = { name, sId -> playlists = store.createPlaylist(name, sId) },
                     onSetSleepTimer = { sleepTimerMinutes = it },
+                    onPickLyricsFolder = { lyricsFolderLauncher.launch(null) },
                     onClose = { showNowPlaying = false }
                 )
             }
@@ -487,8 +529,7 @@ fun HomeScreen(
     currentSong: Song?,
     isPlaying: Boolean,
     onPlay: (Song, List<Song>, String) -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenLibraryFavorites: () -> Unit
+    onOpenSettings: () -> Unit
 ) {
     val chips = listOf("All", "Recent", "Favorites", "Short", "Long")
     var selectedChip by remember { mutableStateOf("All") }
@@ -518,7 +559,6 @@ fun HomeScreen(
         modifier = Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(top = 12.dp, bottom = bottomPad)
     ) {
-        // Header with Wave Logo + Profile/Settings pill (matches video 00:00)
         item {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
@@ -552,7 +592,6 @@ fun HomeScreen(
             Spacer(modifier = Modifier.height(16.dp))
         }
 
-        // Mood / Filter Chips row (matches video 00:00)
         item {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 20.dp),
@@ -580,7 +619,6 @@ fun HomeScreen(
             Spacer(modifier = Modifier.height(22.dp))
         }
 
-        // Large Top Picks for You Carousel (matches video 00:00-00:02)
         if (topPicks.isNotEmpty()) {
             item {
                 Text(
@@ -659,7 +697,6 @@ fun HomeScreen(
             }
         }
 
-        // Recents List (matches video 00:00-00:04)
         if (recents.isNotEmpty()) {
             item {
                 Text(
@@ -683,7 +720,6 @@ fun HomeScreen(
             }
         }
 
-        // Find Your Mood Geometric Cards (matches video 00:04-00:08)
         item {
             Spacer(modifier = Modifier.height(24.dp))
             Text(
@@ -720,7 +756,6 @@ fun HomeScreen(
             Spacer(modifier = Modifier.height(26.dp))
         }
 
-        // Albums & Singles Shelf (matches video 00:06-00:08)
         if (albums.isNotEmpty()) {
             item {
                 Text(
@@ -774,7 +809,6 @@ fun HomeScreen(
             }
         }
 
-        // Listen Again
         if (songs.size > 6) {
             item {
                 Text(
@@ -832,7 +866,6 @@ fun LibraryScreen(
         modifier = Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(top = 12.dp, bottom = bottomPad)
     ) {
-        // Header
         item {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
@@ -886,7 +919,6 @@ fun LibraryScreen(
         } else {
             when (section) {
                 LibrarySection.ROOT -> {
-                    // Swipeable Listening Experience Stats Cards (matches video 00:56-01:02)
                     item {
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 20.dp),
@@ -979,7 +1011,7 @@ fun LibraryScreen(
                                             )
                                         }
                                         Text(
-                                            "${foldersMap.size} folders indexed",
+                                            "${foldersMap.size} folders active",
                                             color = Color.White.copy(alpha = 0.72f),
                                             fontSize = 12.sp
                                         )
@@ -990,7 +1022,6 @@ fun LibraryScreen(
                         Spacer(modifier = Modifier.height(22.dp))
                     }
 
-                    // Clean Library Navigation Rows (matches video 00:56)
                     item {
                         Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                             LibraryNavRow(Icons.Rounded.MusicNote, "Local music", "${songs.size}") {
@@ -1012,7 +1043,6 @@ fun LibraryScreen(
                         Spacer(modifier = Modifier.height(24.dp))
                     }
 
-                    // Playlists Colorful Cards Grid Row (matches video 00:56-01:02)
                     item {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
@@ -1245,7 +1275,6 @@ fun SearchScreen(
             .statusBarsPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        // Search Bar + Settings Button (matches video 01:06-01:08)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(
                 value = query,
@@ -1286,7 +1315,6 @@ fun SearchScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Segmented Filter Pills (matches video 01:06)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(scopes) { scope ->
                 val selected = scope == selectedScope
@@ -1356,12 +1384,20 @@ fun SearchScreen(
 fun SettingsScreen(
     settings: AppSettings,
     songCount: Int,
+    totalFoldersCount: Int,
     onUpdateSettings: (AppSettings) -> Unit,
+    onOpenFolderManager: () -> Unit,
+    onPickLyricsFolder: () -> Unit,
     onRescan: () -> Unit,
     onBack: () -> Unit
 ) {
     var search by remember { mutableStateOf("") }
     var rescanMessage by remember { mutableStateOf<String?>(null) }
+
+    val activeFilterLabel = when (settings.folderFilterMode) {
+        FolderFilterMode.EXCLUDE -> if (settings.excludedFolders.isEmpty()) "All $totalFoldersCount folders" else "${settings.excludedFolders.size} excluded"
+        FolderFilterMode.INCLUDE -> "${settings.includedFolders.size} included only"
+    }
 
     Column(
         modifier = Modifier
@@ -1408,49 +1444,56 @@ fun SettingsScreen(
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(18.dp)) {
             item {
-                Text("PLAYBACK & APPEARANCE", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
-                Spacer(modifier = Modifier.height(8.dp))
-                Surface(shape = RoundedCornerShape(20.dp), color = SurfaceCard, modifier = Modifier.fillMaxWidth().border(1.dp, GlassStroke, RoundedCornerShape(20.dp))) {
-                    Column {
-                        SettingsSwitchRow(
-                            icon = Icons.Rounded.Lyrics,
-                            title = "Lyrics preview on player",
-                            subtitle = "Show current .lrc line under track title",
-                            checked = settings.showLyricsPreview
-                        ) { onUpdateSettings(settings.copy(showLyricsPreview = it)) }
-
-                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
-
-                        SettingsSwitchRow(
-                            icon = Icons.Rounded.BlurOn,
-                            title = "High blur atmospheric backdrop",
-                            subtitle = "Deeper Apple Music-style album blur",
-                            checked = settings.highBlurBackdrop
-                        ) { onUpdateSettings(settings.copy(highBlurBackdrop = it)) }
-
-                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
-
-                        SettingsSwitchRow(
-                            icon = Icons.Rounded.QueueMusic,
-                            title = "Auto-continue queue",
-                            subtitle = "Keep playing next local tracks",
-                            checked = settings.autoPlayQueue
-                        ) { onUpdateSettings(settings.copy(autoPlayQueue = it)) }
-                    }
-                }
-            }
-
-            item {
-                Text("LOCAL MUSIC", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+                Text("LOCAL MUSIC & FOLDERS", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
                 Spacer(modifier = Modifier.height(8.dp))
                 Surface(shape = RoundedCornerShape(20.dp), color = SurfaceCard, modifier = Modifier.fillMaxWidth().border(1.dp, GlassStroke, RoundedCornerShape(20.dp))) {
                     Column {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clickable(onClick = onOpenFolderManager)
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, tint = Color.White)
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Include / Exclude folders", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                Text(activeFilterLabel, color = TextMuted, fontSize = 12.sp)
+                            }
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = TextMuted)
+                        }
+
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onPickLyricsFolder)
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Lyrics, contentDescription = null, tint = Color.White)
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Lyrics folder access", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                Text(
+                                    if (settings.lyricsTreeUri != null) "Folder linked for .lrc files" else "Grant access to read .lrc files",
+                                    color = TextMuted,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = TextMuted)
+                        }
+
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
                                 .clickable {
                                     onRescan()
-                                    rescanMessage = "Rescanned ($songCount tracks found)"
+                                    rescanMessage = "Rescanned ($songCount tracks shown)"
                                 }
                                 .padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -1459,7 +1502,7 @@ fun SettingsScreen(
                             Spacer(modifier = Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Rescan local library", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                                Text(rescanMessage ?: "$songCount tracks currently indexed", color = TextMuted, fontSize = 12.sp)
+                                Text(rescanMessage ?: "$songCount tracks currently shown", color = TextMuted, fontSize = 12.sp)
                             }
                             Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = TextMuted)
                         }
@@ -1493,8 +1536,177 @@ fun SettingsScreen(
             }
 
             item {
+                Text("PLAYBACK & APPEARANCE", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(shape = RoundedCornerShape(20.dp), color = SurfaceCard, modifier = Modifier.fillMaxWidth().border(1.dp, GlassStroke, RoundedCornerShape(20.dp))) {
+                    Column {
+                        SettingsSwitchRow(
+                            icon = Icons.Rounded.Lyrics,
+                            title = "Lyrics preview on player",
+                            subtitle = "Show current .lrc line under track title",
+                            checked = settings.showLyricsPreview
+                        ) { onUpdateSettings(settings.copy(showLyricsPreview = it)) }
+
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
+
+                        SettingsSwitchRow(
+                            icon = Icons.Rounded.BlurOn,
+                            title = "High blur atmospheric backdrop",
+                            subtitle = "Deeper Apple Music-style album blur",
+                            checked = settings.highBlurBackdrop
+                        ) { onUpdateSettings(settings.copy(highBlurBackdrop = it)) }
+
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
+
+                        SettingsSwitchRow(
+                            icon = Icons.Rounded.QueueMusic,
+                            title = "Auto-continue queue",
+                            subtitle = "Keep playing next local tracks",
+                            checked = settings.autoPlayQueue
+                        ) { onUpdateSettings(settings.copy(autoPlayQueue = it)) }
+                    }
+                }
+            }
+
+            item {
                 Box(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                    Text("Offline MP3 Player v2.0 • 100% Local", color = TextMuted, fontSize = 12.sp)
+                    Text("Offline MP3 Player v3.0 • 100% Local", color = TextMuted, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FolderManagerScreen(
+    folders: List<MusicFolder>,
+    settings: AppSettings,
+    onUpdateSettings: (AppSettings) -> Unit,
+    onBack: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BgPureBlack)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 18.dp, vertical = 10.dp)
+    ) {
+        IconButton(
+            onClick = onBack,
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(SurfaceCard)
+                .border(1.dp, GlassStroke, CircleShape)
+        ) {
+            Icon(Icons.Rounded.ArrowBackIosNew, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(18.dp))
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+        Text("Manage Folders", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            if (settings.folderFilterMode == FolderFilterMode.EXCLUDE)
+                "Exclude mode: toggle OFF folders you want to hide."
+            else
+                "Include mode: toggle ON only the folders you want to show.",
+            color = TextMuted,
+            fontSize = 13.sp
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Mode switcher pills
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf(
+                FolderFilterMode.EXCLUDE to "Exclude Mode",
+                FolderFilterMode.INCLUDE to "Include Mode"
+            ).forEach { (mode, label) ->
+                val selected = settings.folderFilterMode == mode
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (selected) Color.White else SurfaceCard)
+                        .border(1.dp, if (selected) Color.White else GlassStroke, RoundedCornerShape(16.dp))
+                        .clickable { onUpdateSettings(settings.copy(folderFilterMode = mode)) }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        label,
+                        color = if (selected) Color.Black else Color.White,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(folders) { folder ->
+                val isChecked = when (settings.folderFilterMode) {
+                    FolderFilterMode.EXCLUDE -> !settings.excludedFolders.contains(folder.path)
+                    FolderFilterMode.INCLUDE -> settings.includedFolders.contains(folder.path)
+                }
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = SurfaceCard,
+                    modifier = Modifier.fillMaxWidth().border(1.dp, GlassStroke, RoundedCornerShape(18.dp))
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Rounded.Folder,
+                            contentDescription = null,
+                            tint = if (isChecked) Color.White else TextMuted
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                folder.name,
+                                color = if (isChecked) Color.White else TextMuted,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                "${folder.songCount} files • ${folder.path}",
+                                color = TextMuted,
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = isChecked,
+                            onCheckedChange = { checked ->
+                                val updated = when (settings.folderFilterMode) {
+                                    FolderFilterMode.EXCLUDE -> {
+                                        val next = settings.excludedFolders.toMutableSet()
+                                        if (checked) next.remove(folder.path) else next.add(folder.path)
+                                        settings.copy(excludedFolders = next)
+                                    }
+                                    FolderFilterMode.INCLUDE -> {
+                                        val next = settings.includedFolders.toMutableSet()
+                                        if (checked) next.add(folder.path) else next.remove(folder.path)
+                                        settings.copy(includedFolders = next)
+                                    }
+                                }
+                                onUpdateSettings(updated)
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.Black,
+                                checkedTrackColor = Color.White
+                            )
+                        )
+                    }
                 }
             }
         }

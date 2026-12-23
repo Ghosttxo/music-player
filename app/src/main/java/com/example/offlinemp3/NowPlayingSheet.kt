@@ -3,19 +3,18 @@ package com.example.offlinemp3
 import android.content.Context
 import android.media.AudioManager
 import androidx.compose.animation.*
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -29,19 +28,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 
 @Composable
 fun NowPlayingSheet(
@@ -68,29 +70,43 @@ fun NowPlayingSheet(
     onAddToPlaylist: (String, Long) -> Unit,
     onCreatePlaylistWithSong: (String, Long) -> Unit,
     onSetSleepTimer: (Int?) -> Unit,
+    onPickLyricsFolder: () -> Unit,
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val screenHeightPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }.coerceAtLeast(800f)
+    val dismissThresholdPx = with(density) { 150.dp.toPx() }
+
+    // Smooth single-source-of-truth Animatable for vertical drag & dismiss (zero snap/jump glitch)
+    val dragOffsetY = remember { Animatable(0f) }
+
     var activePanel by remember { mutableStateOf(PlayerPanel.ARTWORK) }
-    var dragOffsetY by remember { mutableStateOf(0f) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showSongInfo by remember { mutableStateOf(false) }
     var showOutputSheet by remember { mutableStateOf(false) }
     var showPlaylistDialog by remember { mutableStateOf(false) }
     var showSleepDialog by remember { mutableStateOf(false) }
 
-    var lyrics by remember(song.id) { mutableStateOf<List<LyricLine>>(emptyList()) }
+    var lyrics by remember(song.id, settings.lyricsTreeUri) { mutableStateOf<List<LyricLine>>(emptyList()) }
     var outputDevice by remember(song.id) { mutableStateOf(MusicRepository.getConnectedAudioOutput(context)) }
     var techInfo by remember(song.id) { mutableStateOf<SongTechInfo?>(null) }
 
+    LaunchedEffect(song.id, settings.lyricsTreeUri) {
+        lyrics = withContext(Dispatchers.IO) {
+            MusicRepository.loadSyncedLyrics(context, song, settings.lyricsTreeUri)
+        }
+    }
+
     LaunchedEffect(song.id) {
-        lyrics = withContext(Dispatchers.IO) { MusicRepository.loadSyncedLyrics(song) }
         techInfo = withContext(Dispatchers.IO) { MusicRepository.getSongTechInfo(context, song) }
         outputDevice = MusicRepository.getConnectedAudioOutput(context)
     }
 
     val currentLyricIndex = remember(lyrics, positionMs) {
         if (lyrics.isEmpty()) -1
+        else if (!lyrics.first().isSynced) -1
         else lyrics.indexOfLast { it.timestampMs <= positionMs }.coerceAtLeast(0)
     }
 
@@ -100,20 +116,61 @@ fun NowPlayingSheet(
         label = "artScale"
     )
 
+    val dragProgress = (dragOffsetY.value / screenHeightPx).coerceIn(0f, 1f)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .offset { IntOffset(0, dragOffsetY.roundToInt().coerceAtLeast(0)) }
+            .graphicsLayer {
+                translationY = dragOffsetY.value
+                val scale = 1f - (dragProgress * 0.04f)
+                scaleX = scale
+                scaleY = scale
+            }
             .pointerInput(activePanel) {
+                val velocityTracker = VelocityTracker()
                 detectVerticalDragGestures(
-                    onDragEnd = {
-                        if (dragOffsetY > 180f) onClose()
-                        dragOffsetY = 0f
+                    onDragStart = {
+                        velocityTracker.resetTracking()
                     },
-                    onDragCancel = { dragOffsetY = 0f },
-                    onVerticalDrag = { _, dragAmount ->
-                        if (activePanel == PlayerPanel.ARTWORK && dragOffsetY + dragAmount >= 0f) {
-                            dragOffsetY += dragAmount
+                    onVerticalDrag = { change, dragAmount ->
+                        if (activePanel == PlayerPanel.ARTWORK || dragOffsetY.value > 0f) {
+                            velocityTracker.addPosition(change.uptimeMillis, change.position)
+                            val target = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
+                            scope.launch { dragOffsetY.snapTo(target) }
+                        }
+                    },
+                    onDragEnd = {
+                        val velocityY = velocityTracker.calculateVelocity().y
+                        if (dragOffsetY.value > dismissThresholdPx || velocityY > 1400f) {
+                            scope.launch {
+                                dragOffsetY.animateTo(
+                                    targetValue = screenHeightPx,
+                                    animationSpec = tween(durationMillis = 220)
+                                )
+                                onClose()
+                            }
+                        } else {
+                            scope.launch {
+                                dragOffsetY.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(
+                                        dampingRatio = 0.82f,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                )
+                            }
+                        }
+                    },
+                    onDragCancel = {
+                        scope.launch {
+                            dragOffsetY.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(
+                                    dampingRatio = 0.82f,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
                         }
                     }
                 )
@@ -150,20 +207,25 @@ fun NowPlayingSheet(
                 .padding(horizontal = 24.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Grab Handle + Source label ("Playing from Recents")
+            // Grab Handle + Source label
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onClose)
-                    .padding(vertical = 4.dp),
+                    .clickable {
+                        scope.launch {
+                            dragOffsetY.animateTo(screenHeightPx, tween(220))
+                            onClose()
+                        }
+                    }
+                    .padding(vertical = 6.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
                     modifier = Modifier
-                        .width(40.dp)
+                        .width(42.dp)
                         .height(5.dp)
                         .clip(RoundedCornerShape(3.dp))
-                        .background(Color.White.copy(alpha = 0.42f))
+                        .background(Color.White.copy(alpha = 0.45f))
                 )
             }
             Text(
@@ -211,7 +273,6 @@ fun NowPlayingSheet(
                                 )
                                 Spacer(modifier = Modifier.height(28.dp))
 
-                                // Title / Artist + Star + More (...) button
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically
@@ -252,12 +313,11 @@ fun NowPlayingSheet(
                                     }
                                 }
 
-                                // Subtle inline lyric line preview (matches video 00:16 / 00:26)
                                 if (settings.showLyricsPreview) {
-                                    val previewLine = if (currentLyricIndex in lyrics.indices) {
-                                        lyrics[currentLyricIndex].text
-                                    } else {
-                                        "Tap lyrics icon to view .lrc lyrics"
+                                    val previewLine = when {
+                                        currentLyricIndex in lyrics.indices -> lyrics[currentLyricIndex].text
+                                        lyrics.isNotEmpty() -> lyrics.first().text
+                                        else -> "Tap to open lyrics or grant folder access"
                                     }
                                     Spacer(modifier = Modifier.height(10.dp))
                                     Row(
@@ -304,7 +364,10 @@ fun NowPlayingSheet(
                                         modifier = Modifier.fillMaxSize(),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            modifier = Modifier.padding(horizontal = 16.dp)
+                                        ) {
                                             Icon(
                                                 Icons.Rounded.Lyrics,
                                                 contentDescription = null,
@@ -313,17 +376,27 @@ fun NowPlayingSheet(
                                             )
                                             Spacer(modifier = Modifier.height(12.dp))
                                             Text(
-                                                "No synced lyrics found",
-                                                color = Color.White.copy(alpha = 0.85f),
+                                                "No lyrics detected yet",
+                                                color = Color.White.copy(alpha = 0.9f),
                                                 fontSize = 18.sp,
                                                 fontWeight = FontWeight.Bold
                                             )
                                             Spacer(modifier = Modifier.height(6.dp))
                                             Text(
-                                                "Place a matching .lrc file next to this MP3",
-                                                color = Color.White.copy(alpha = 0.55f),
+                                                "Android blocks reading .lrc files in other folders until you grant access to your Music folder.",
+                                                color = Color.White.copy(alpha = 0.6f),
                                                 fontSize = 13.sp
                                             )
+                                            Spacer(modifier = Modifier.height(18.dp))
+                                            Button(
+                                                onClick = onPickLyricsFolder,
+                                                shape = RoundedCornerShape(22.dp),
+                                                colors = ButtonDefaults.buttonColors(containerColor = Color.White)
+                                            ) {
+                                                Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text("Select Lyrics Folder", color = Color.Black, fontWeight = FontWeight.SemiBold)
+                                            }
                                         }
                                     }
                                 } else {
@@ -342,26 +415,26 @@ fun NowPlayingSheet(
                                         verticalArrangement = Arrangement.spacedBy(18.dp)
                                     ) {
                                         itemsIndexed(lyrics) { idx, line ->
-                                            val isCurrent = idx == currentLyricIndex
+                                            val isCurrent = !line.isSynced || idx == currentLyricIndex
                                             val alpha by animateFloatAsState(
                                                 targetValue = if (isCurrent) 1f else 0.42f,
                                                 label = "lyricAlpha"
                                             )
                                             val scale by animateFloatAsState(
-                                                targetValue = if (isCurrent) 1.02f else 0.98f,
+                                                targetValue = if (line.isSynced && idx == currentLyricIndex) 1.02f else 0.98f,
                                                 label = "lyricScale"
                                             )
                                             Text(
                                                 text = line.text,
                                                 color = Color.White,
-                                                fontSize = if (isCurrent) 27.sp else 23.sp,
+                                                fontSize = if (line.isSynced && idx == currentLyricIndex) 27.sp else 23.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 lineHeight = 34.sp,
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .scale(scale)
                                                     .alpha(alpha)
-                                                    .clickable { onSeek(line.timestampMs) }
+                                                    .clickable(enabled = line.isSynced) { onSeek(line.timestampMs) }
                                             )
                                         }
                                     }
@@ -380,7 +453,6 @@ fun NowPlayingSheet(
                                 )
                                 Spacer(modifier = Modifier.height(16.dp))
 
-                                // Shuffle / Repeat / Infinite pills (matches video 00:42-00:48)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -440,7 +512,6 @@ fun NowPlayingSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Sleek Apple Music-style Scrubber Bar
             Slider(
                 value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),
                 onValueChange = { onSeek(it.toLong()) },
@@ -463,7 +534,6 @@ fun NowPlayingSheet(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Transport Controls
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -497,7 +567,6 @@ fun NowPlayingSheet(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Bottom Mode Row: Lyrics / Audio Output / Queue
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceAround,
@@ -538,7 +607,6 @@ fun NowPlayingSheet(
         }
     }
 
-    // More (...) Frosted Action Dialog (matches video 00:18-00:24)
     if (showMoreMenu) {
         AlertDialog(
             onDismissRequest = { showMoreMenu = false },
@@ -574,6 +642,10 @@ fun NowPlayingSheet(
                         showMoreMenu = false
                         activePanel = PlayerPanel.LYRICS
                     }
+                    MenuActionRow(Icons.Rounded.FolderOpen, "Link Lyrics Folder") {
+                        showMoreMenu = false
+                        onPickLyricsFolder()
+                    }
                 }
             },
             confirmButton = {
@@ -584,7 +656,6 @@ fun NowPlayingSheet(
         )
     }
 
-    // Song Info Dialog (matches video 00:20)
     if (showSongInfo) {
         AlertDialog(
             onDismissRequest = { showSongInfo = false },
@@ -616,7 +687,6 @@ fun NowPlayingSheet(
         )
     }
 
-    // Audio Output Sheet (matches video 00:38-00:40)
     if (showOutputSheet) {
         val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
         val maxVol = remember { audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
@@ -679,7 +749,6 @@ fun NowPlayingSheet(
         )
     }
 
-    // Add to Playlist Dialog
     if (showPlaylistDialog) {
         var newName by remember { mutableStateOf("") }
         AlertDialog(
@@ -723,7 +792,6 @@ fun NowPlayingSheet(
         )
     }
 
-    // Sleep Timer Dialog
     if (showSleepDialog) {
         AlertDialog(
             onDismissRequest = { showSleepDialog = false },

@@ -12,8 +12,8 @@ android {
         applicationId = "com.example.offlinemp3"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0"
+        versionCode = 3
+        versionName = "3.0"
     }
 
     buildFeatures {
@@ -40,6 +40,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.documentfile:documentfile:1.0.1")
 
     // Offline audio playback (Media3 / ExoPlayer)
     implementation("androidx.media3:media3-exoplayer:1.5.0")

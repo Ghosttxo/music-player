@@ -11,14 +11,22 @@ data class Song(
     val contentUri: Uri,
     val albumArtUri: Uri,
     val folderName: String,
+    val folderPath: String = "",
     val filePath: String = "",
     val sizeBytes: Long = 0L,
     val dateAddedSec: Long = 0L
 )
 
+data class MusicFolder(
+    val path: String,
+    val name: String,
+    val songCount: Int
+)
+
 data class LyricLine(
     val timestampMs: Long,
-    val text: String
+    val text: String,
+    val isSynced: Boolean = true
 )
 
 data class SongTechInfo(
@@ -44,8 +52,17 @@ data class AppSettings(
     val showLyricsPreview: Boolean = true,
     val highBlurBackdrop: Boolean = true,
     val minDurationSeconds: Int = 10,
-    val autoPlayQueue: Boolean = true
+    val autoPlayQueue: Boolean = true,
+    val folderFilterMode: FolderFilterMode = FolderFilterMode.EXCLUDE,
+    val excludedFolders: Set<String> = emptySet(),
+    val includedFolders: Set<String> = emptySet(),
+    val lyricsTreeUri: String? = null
 )
+
+enum class FolderFilterMode {
+    EXCLUDE,
+    INCLUDE
+}
 
 enum class AppTab(val label: String) {
     HOME("Home"),
