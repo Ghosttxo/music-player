@@ -167,7 +167,7 @@ fun TrackListRow(
         ) {
             Box(
                 modifier = Modifier
-                    .size(72.dp)
+                    .size(80.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(SurfaceElevated)
             ) {
@@ -237,7 +237,7 @@ fun TrackListRow(
         HorizontalDivider(
             color = Color.White.copy(alpha = 0.12f),
             thickness = 0.7.dp,
-            modifier = Modifier.padding(start = 86.dp)
+            modifier = Modifier.padding(start = 94.dp)
         )
     }
 }
