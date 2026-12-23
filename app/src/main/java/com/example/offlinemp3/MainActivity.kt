@@ -1565,6 +1565,7 @@ fun LibraryScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .originGlass(RoundedCornerShape(14.dp))
                                     .clickable {
                                         selectedIds = if (checked) selectedIds - s.id else selectedIds + s.id
                                     }
