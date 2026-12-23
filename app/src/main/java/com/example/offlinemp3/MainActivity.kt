@@ -1008,6 +1008,7 @@ fun LibraryScreen(
     var addSongsTargetPlaylist by remember { mutableStateOf<UserPlaylist?>(null) }
     var showPlaylistOriginMenu by remember { mutableStateOf(false) }
 
+    val songsById = remember(songs) { songs.associateBy { it.id } }
     val albumsMap = remember(songs) { songs.groupBy { it.album } }
     val artistsMap = remember(songs) { songs.groupBy { it.artist } }
     val foldersMap = remember(songs) { songs.groupBy { it.folderName } }
@@ -1128,7 +1129,7 @@ fun LibraryScreen(
 
         // Opened Playlist detail view
         if (openPlaylist != null) {
-            val plSongs = openPlaylist.songIds.mapNotNull { id -> songs.find { it.id == id } }
+            val plSongs = openPlaylist.songIds.mapNotNull(songsById::get)
             item {
                 Column(
                     modifier = Modifier
@@ -1219,7 +1220,7 @@ fun LibraryScreen(
                     )
                 }
             } else {
-                items(plSongs) { song ->
+                items(plSongs, key = { it.id }) { song ->
                     Box(modifier = Modifier.padding(horizontal = 20.dp)) {
                         TrackListRow(
                             song = song,
