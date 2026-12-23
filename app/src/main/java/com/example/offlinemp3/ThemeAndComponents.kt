@@ -28,6 +28,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,30 +38,15 @@ import coil.compose.AsyncImage
 val BgPureBlack = Color(0xFF000000)
 val SurfaceCard = Color(0xFF141418)
 val SurfaceElevated = Color(0xFF1E1E24)
-val GlassFill = Color(0xD91A1A20)
-val GlassStroke = Color(0x1FFFFFFF)
 val TextPrimary = Color(0xFFFFFFFF)
 val TextMuted = Color(0xFF9A9AA3)
 val AccentWhite = Color(0xFFFFFFFF)
+
+val OutfitFontFamily = FontFamily(Font(R.font.outfit, FontWeight.Normal))
 val AccentRose = Color(0xFFFA2D48)
 
-/** Lightweight glass treatment: layered tint, soft top sheen and a restrained rim. */
-@Composable
-fun Modifier.originGlass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(20.dp)): Modifier {
-    return this
-        .clip(shape)
-        .background(
-            Brush.linearGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.15f),
-                    Color(0xFF8E9AB8).copy(alpha = 0.055f),
-                    Color.White.copy(alpha = 0.025f)
-                )
-            )
-        )
-        .border(1.dp, Brush.linearGradient(
-            listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.09f), Color.White.copy(alpha = 0.24f))
-        ), shape)
+fun Modifier.surfacePanel(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(20.dp)): Modifier {
+    return this.clip(shape).background(SurfaceCard)
 }
 
 @Composable
@@ -173,7 +160,7 @@ fun TrackListRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .originGlass(RoundedCornerShape(16.dp))
+            .surfacePanel(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -262,8 +249,8 @@ fun FloatingMiniPlayer(
         modifier = Modifier
             .fillMaxWidth()
             .height(60.dp)
-            .originGlass(RoundedCornerShape(22.dp))
-            .border(1.dp, GlassStroke, RoundedCornerShape(22.dp))
+            .surfacePanel(RoundedCornerShape(22.dp))
+            .border(1.dp, Color(0xFF2A2A30), RoundedCornerShape(22.dp))
             .clickable(onClick = onOpenFull)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -337,7 +324,7 @@ fun FloatingMiniPlayer(
 }
 
 @Composable
-fun LiquidGlassBottomDock(
+fun AppBottomDock(
     activeTab: AppTab,
     onSelect: (AppTab) -> Unit
 ) {
@@ -348,12 +335,12 @@ fun LiquidGlassBottomDock(
     ) {
         Surface(
             shape = RoundedCornerShape(32.dp),
-            color = GlassFill,
+            color = SurfaceCard,
             modifier = Modifier
                 .weight(1f)
                 .height(60.dp)
-                .originGlass(RoundedCornerShape(32.dp))
-                .border(1.dp, GlassStroke, RoundedCornerShape(32.dp))
+                .surfacePanel(RoundedCornerShape(32.dp))
+                .border(1.dp, Color(0xFF2A2A30), RoundedCornerShape(32.dp))
         ) {
             Row(
                 modifier = Modifier
@@ -417,7 +404,7 @@ fun LiquidGlassBottomDock(
 
         val searchSelected = activeTab == AppTab.SEARCH
         val searchBg by animateColorAsState(
-            targetValue = if (searchSelected) Color.White.copy(alpha = 0.22f) else GlassFill,
+            targetValue = if (searchSelected) Color.White.copy(alpha = 0.22f) else SurfaceCard,
             label = "searchBg"
         )
         Surface(
@@ -425,7 +412,7 @@ fun LiquidGlassBottomDock(
             color = searchBg,
             modifier = Modifier
                 .size(60.dp)
-                .border(1.dp, GlassStroke, CircleShape)
+                .border(1.dp, Color(0xFF2A2A30), CircleShape)
                 .clickable { onSelect(AppTab.SEARCH) }
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -462,7 +449,7 @@ fun ArtistCard(
             .size(164.dp)
             .clip(RoundedCornerShape(22.dp))
             .background(Brush.linearGradient(listOf(startColor, endColor)))
-            .border(1.dp, GlassStroke, RoundedCornerShape(22.dp))
+            .border(1.dp, Color(0xFF2A2A30), RoundedCornerShape(22.dp))
             .clickable(onClick = onClick)
     ) {
         if (artworkUri != null) {
