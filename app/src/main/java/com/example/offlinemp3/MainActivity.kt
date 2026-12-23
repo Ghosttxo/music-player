@@ -1,6 +1,9 @@
 package com.example.offlinemp3
 
 import android.Manifest
+import android.app.Activity
+import android.webkit.MimeTypeMap
+import java.io.File
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -126,6 +129,18 @@ fun OfflineMusicApp() {
     }
 
     var settings by remember { mutableStateOf(store.getSettings()) }
+
+    LaunchedEffect(settings.force120Hz) {
+        val activity = context as? Activity ?: return@LaunchedEffect
+        val preferredMode = if (settings.force120Hz) {
+            activity.windowManager.defaultDisplay.supportedModes
+                .filter { it.refreshRate >= 119f }
+                .minByOrNull { kotlin.math.abs(it.refreshRate - 120f) }
+        } else null
+        activity.window.attributes = activity.window.attributes.apply {
+            preferredDisplayModeId = preferredMode?.modeId ?: 0
+        }
+    }
     var rawSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var allFolders by remember { mutableStateOf<List<MusicFolder>>(emptyList()) }
     var favorites by remember { mutableStateOf(store.getFavorites()) }
@@ -194,13 +209,18 @@ fun OfflineMusicApp() {
         val plId = coverPickerPlaylistId
         coverPickerPlaylistId = null
         if (uri != null && plId != null) {
-            try {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            } catch (_: Exception) {}
-            playlists = store.updatePlaylistCover(plId, uri.toString())
+            // Keep a private copy: some document providers return temporary or non-persistable URIs.
+            runCatching {
+                val mime = context.contentResolver.getType(uri)
+                val extension = MimeTypeMap.getSingleton()
+                    .getExtensionFromMimeType(mime) ?: "jpg"
+                val coverDirectory = File(context.filesDir, "playlist-covers").apply { mkdirs() }
+                val destination = File(coverDirectory, "${plId}-${System.currentTimeMillis()}.$extension")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    destination.outputStream().use { output -> input.copyTo(output) }
+                } ?: error("Unable to open selected image")
+                playlists = store.updatePlaylistCover(plId, Uri.fromFile(destination).toString())
+            }
         }
     }
 
@@ -1072,8 +1092,9 @@ fun LibraryScreen(
                             expanded = showPlaylistOriginMenu,
                             onDismissRequest = { showPlaylistOriginMenu = false },
                             modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(Color(0xF51A1A20))
+                                .width(248.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(Color(0xFF1A1A20))
                         ) {
                             DropdownMenuItem(
                                 leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, tint = Color.White) },
@@ -1139,9 +1160,9 @@ fun LibraryScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(0.86f)
+                            .fillMaxWidth(0.92f)
                             .aspectRatio(1f)
-                            .heightIn(max = 320.dp)
+                            .heightIn(max = 360.dp)
                             .clip(RoundedCornerShape(22.dp))
                             .background(Brush.linearGradient(listOf(Color(0xFF7546B8), Color(0xFFDA4B9D))))
                             .clickable { onPickPlaylistCover(openPlaylist.id) },
@@ -1744,14 +1765,7 @@ fun SongsScreen(
     onPlay: (Song) -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    var query by remember { mutableStateOf("") }
-    val visibleSongs = remember(songs, query) {
-        if (query.isBlank()) songs else songs.filter {
-            it.title.contains(query, ignoreCase = true) ||
-                it.artist.contains(query, ignoreCase = true) ||
-                it.album.contains(query, ignoreCase = true)
-        }
-    }
+    val visibleSongs = songs
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().statusBarsPadding(),
@@ -1771,30 +1785,7 @@ fun SongsScreen(
                     Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = Color.White)
                 }
             }
-            Spacer(Modifier.height(18.dp))
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                placeholder = { Text("Find a song, artist or album", color = TextMuted) },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = TextMuted) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = TextMuted)
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = SurfaceCard,
-                    unfocusedContainerColor = SurfaceCard,
-                    focusedBorderColor = Color.White.copy(alpha = 0.24f),
-                    unfocusedBorderColor = Color.White.copy(alpha = 0.06f),
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White
-                )
-            )
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(22.dp))
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -2043,6 +2034,15 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 Surface(shape = RoundedCornerShape(20.dp), color = SurfaceCard, modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFF2A2A30), RoundedCornerShape(20.dp))) {
                     Column {
+                        SettingsSwitchRow(
+                            icon = Icons.Rounded.Speed,
+                            title = "Prefer 120 Hz",
+                            subtitle = if (settings.force120Hz) "Requests 120 Hz when your display supports it" else "Use a higher refresh rate when available",
+                            checked = settings.force120Hz
+                        ) { onUpdateSettings(settings.copy(force120Hz = it)) }
+
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
+
                         SettingsSwitchRow(
                             icon = Icons.Rounded.GraphicEq,
                             title = "Crossfade",
