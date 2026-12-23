@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -570,16 +571,34 @@ fun NowPlayingSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            Slider(
-                value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),
-                onValueChange = { onSeek(it.toLong()) },
-                valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
-                colors = SliderDefaults.colors(
-                    thumbColor = Color.White,
-                    activeTrackColor = Color.White.copy(alpha = 0.92f),
-                    inactiveTrackColor = Color.White.copy(alpha = 0.25f)
+            Box {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxWidth()
+                        .height(7.dp)
+                        .graphicsLayer { alpha = 0.18f + (glowPulse - 0.82f) * 0.22f }
+                        .blur(8.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFFB45BFF), Color.White, Color(0xFFFA5D78)),
+                                startX = 0f,
+                                endX = 900f
+                            ),
+                            RoundedCornerShape(50)
+                        )
                 )
-            )
+                Slider(
+                    value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),
+                    onValueChange = { onSeek(it.toLong()) },
+                    valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color.White,
+                        activeTrackColor = Color.White.copy(alpha = 0.96f),
+                        inactiveTrackColor = Color.White.copy(alpha = 0.22f)
+                    )
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
