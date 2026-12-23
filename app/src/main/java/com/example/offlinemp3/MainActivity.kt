@@ -269,7 +269,7 @@ fun OfflineMusicApp() {
                     ctrl.volume = 1f
                 }
             }
-            delay(250)
+            delay(500)
             tick++
             if (tick % 20 == 0) {
                 store.addListenedMs(5000L)
@@ -352,6 +352,7 @@ fun OfflineMusicApp() {
             .fillMaxSize()
             .background(BgPureBlack)
     ) {
+        CompositionLocalProvider(LocalLiquidGlassEnabled provides settings.liquidGlassEnabled) {
         AnimatedContent(
             targetState = activeTab,
             transitionSpec = {
@@ -583,6 +584,7 @@ fun OfflineMusicApp() {
                 )
             }
         }
+        }
     }
 }
 
@@ -737,7 +739,7 @@ fun HomeScreen(
                     contentPadding = PaddingValues(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    items(topPicks) { song ->
+                    items(topPicks, key = { it.id }) { song ->
                         Box(
                             modifier = Modifier
                                 .width(268.dp)
@@ -812,7 +814,7 @@ fun HomeScreen(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
             }
-            items(recents) { song ->
+            items(recents, key = { it.id }) { song ->
                 Box(modifier = Modifier.padding(horizontal = 20.dp)) {
                     TrackListRow(
                         song = song,
@@ -872,7 +874,7 @@ fun HomeScreen(
                     contentPadding = PaddingValues(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    items(albums) { sample ->
+                    items(albums, key = { it.id }) { sample ->
                         val albumTracks = songs.filter { it.album == sample.album }
                         Column(
                             modifier = Modifier
@@ -922,7 +924,7 @@ fun HomeScreen(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
             }
-            items(songs.drop(6).take(12)) { song ->
+            items(songs.drop(6).take(12), key = { it.id }) { song ->
                 Box(modifier = Modifier.padding(horizontal = 20.dp)) {
                     TrackListRow(
                         song = song,
@@ -1340,7 +1342,7 @@ fun LibraryScreen(
                                     onLongClick = {}
                                 )
                             }
-                            items(playlists) { pl ->
+                            items(playlists, key = { it.id }) { pl ->
                                 val plSongs = pl.songIds.mapNotNull { id -> songs.find { it.id == id } }
                                 PlaylistGradientCard(
                                     title = pl.name,
@@ -1358,7 +1360,7 @@ fun LibraryScreen(
                 }
 
                 LibrarySection.SONGS -> {
-                    items(songs) { song ->
+                    items(songs, key = { it.id }) { song ->
                         Box(modifier = Modifier.padding(horizontal = 20.dp)) {
                             TrackListRow(
                                 song = song,
@@ -1380,7 +1382,7 @@ fun LibraryScreen(
                             )
                         }
                     } else {
-                        items(favoriteSongs) { song ->
+                        items(favoriteSongs, key = { it.id }) { song ->
                             Box(modifier = Modifier.padding(horizontal = 20.dp)) {
                                 TrackListRow(
                                     song = song,
@@ -1558,17 +1560,25 @@ fun LibraryScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
-                        items(filtered) { s ->
+                        items(filtered, key = { it.id }) { s ->
                             val checked = selectedIds.contains(s.id)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .originGlass(RoundedCornerShape(14.dp))
                                     .clickable {
                                         selectedIds = if (checked) selectedIds - s.id else selectedIds + s.id
                                     }
-                                    .padding(vertical = 8.dp),
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                AsyncImage(
+                                    model = s.albumArtUri,
+                                    contentDescription = s.album,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)).background(SurfaceElevated)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
                                 Checkbox(
                                     checked = checked,
                                     onCheckedChange = { isOn ->
@@ -1902,7 +1912,7 @@ fun SearchScreen(
         }
 
         LazyColumn(contentPadding = PaddingValues(bottom = bottomPad)) {
-            items(filtered) { song ->
+            items(filtered, key = { it.id }) { song ->
                 TrackListRow(
                     song = song,
                     isCurrent = currentSong?.id == song.id,
