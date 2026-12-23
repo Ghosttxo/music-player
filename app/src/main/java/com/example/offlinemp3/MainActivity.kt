@@ -371,7 +371,40 @@ fun OfflineMusicApp() {
                     onPlay = { s, q, src -> playSong(s, q, src) },
                     onOpenSettings = { showSettings = true }
                 )
-                tab == AppTab.LIBRARY -> SongsScreen(
+                tab == AppTab.LIBRARY -> LibraryScreen(
+                    songs = songs,
+                    favorites = favorites,
+                    playlists = playlists,
+                    totalPlays = totalPlays,
+                    totalMinutesListened = totalMinutesListened,
+                    currentSong = currentSong,
+                    isPlaying = isPlaying,
+                    section = librarySection,
+                    filterTitle = libraryFilterTitle,
+                    filterSongs = libraryFilterSongs,
+                    openPlaylist = openPlaylist,
+                    onChangeSection = { librarySection = it },
+                    onOpenFilteredSongs = { title, filtered ->
+                        libraryFilterTitle = title
+                        libraryFilterSongs = filtered
+                        librarySection = LibrarySection.SONGS
+                    },
+                    onOpenPlaylist = { openPlaylistId = it.id },
+                    onClosePlaylist = { openPlaylistId = null },
+                    onClearFilter = {
+                        libraryFilterSongs = null
+                        libraryFilterTitle = null
+                    },
+                    onCreatePlaylist = { playlists = store.createPlaylist(it) },
+                    onRenamePlaylist = { id, name -> playlists = store.renamePlaylist(id, name) },
+                    onPickPlaylistCover = { coverPickerPlaylistId = it },
+                    onSetPlaylistSongs = { id, ids -> playlists = store.setPlaylistSongs(id, ids) },
+                    onRemoveSongFromPlaylist = { id, songId -> playlists = store.removeSongFromPlaylist(id, songId) },
+                    onDeletePlaylist = { playlists = store.deletePlaylist(it) },
+                    onPlay = { s, q, src -> playSong(s, q, src) },
+                    onOpenSettings = { showSettings = true }
+                )
+                tab == AppTab.SONGS -> SongsScreen(
                     songs = songs,
                     currentSong = currentSong,
                     isPlaying = isPlaying,
@@ -437,6 +470,7 @@ fun OfflineMusicApp() {
                     onSelect = {
                         activeTab = it
                         if (it == AppTab.LIBRARY) {
+                            librarySection = LibrarySection.ROOT
                             libraryFilterSongs = null
                             libraryFilterTitle = null
                             openPlaylistId = null
@@ -513,6 +547,10 @@ fun OfflineMusicApp() {
                     positionMs = positionMs,
                     durationMs = durationMs,
                     settings = settings,
+                    onUpdateSettings = {
+                        settings = it
+                        store.saveSettings(it)
+                    },
                     playlists = playlists,
                     sleepTimerRemainingMin = sleepTimerMinutes,
                     onSeek = { target ->

@@ -66,7 +66,8 @@ data class AppSettings(
     val keepScreenOnNowPlaying: Boolean = false,
     val resumeOnHeadsetConnect: Boolean = false,
     val showAlbumArtOnHome: Boolean = true,
-    val sortOrder: SongSortOrder = SongSortOrder.DATE_ADDED
+    val sortOrder: SongSortOrder = SongSortOrder.DATE_ADDED,
+    val playerBackgroundStyle: Int = 0
 )
 
 enum class SongSortOrder(val label: String) {
@@ -83,7 +84,8 @@ enum class FolderFilterMode {
 
 enum class AppTab(val label: String) {
     HOME("Home"),
-    LIBRARY("Songs"),
+    LIBRARY("Library"),
+    SONGS("Songs"),
     SEARCH("Search")
 }
 
