@@ -2017,7 +2017,6 @@ fun SettingsScreen(
                         HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
 
                         SettingsSwitchRow(
-                        SettingsSwitchRow(
                             icon = Icons.Rounded.CompareArrows,
                             title = "Gapless playback",
                             subtitle = "Eliminate silence between consecutive tracks",
