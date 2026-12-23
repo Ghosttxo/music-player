@@ -470,6 +470,7 @@ fun OfflineMusicApp() {
                     onSelect = {
                         activeTab = it
                         if (it == AppTab.LIBRARY) {
+                            librarySection = LibrarySection.ROOT
                             libraryFilterSongs = null
                             libraryFilterTitle = null
                             openPlaylistId = null
