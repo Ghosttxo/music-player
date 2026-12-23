@@ -1,5 +1,6 @@
 package com.example.offlinemp3
 
+import android.app.ActivityManager
 import android.content.Context
 import android.media.AudioManager
 import androidx.compose.animation.*
@@ -80,6 +81,9 @@ fun NowPlayingSheet(
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
+    val isLowRamDevice = remember(context) {
+        (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice
+    }
     val view = androidx.compose.ui.platform.LocalView.current
     DisposableEffect(settings.keepScreenOnNowPlaying) {
         val prev = view.keepScreenOn
@@ -191,7 +195,7 @@ fun NowPlayingSheet(
         val atmosphere = rememberInfiniteTransition(label = "albumAtmosphere")
         val glowPulse by atmosphere.animateFloat(
             initialValue = 0.82f,
-            targetValue = 1.12f,
+            targetValue = if (isLowRamDevice) 0.82f else 1.12f,
             animationSpec = infiniteRepeatable(
                 animation = tween(durationMillis = 6200),
                 repeatMode = RepeatMode.Reverse
@@ -200,7 +204,7 @@ fun NowPlayingSheet(
         )
 
         // Selectable background modes. Aurora and Artwork Glow use moving colour fields.
-        if (settings.playerBackgroundStyle == 1 || settings.playerBackgroundStyle == 2) {
+        if (!isLowRamDevice && (settings.playerBackgroundStyle == 1 || settings.playerBackgroundStyle == 2)) {
         Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -240,12 +244,12 @@ fun NowPlayingSheet(
         }
 
         // Album artwork is optional in the background, not forced on every style.
-        if (settings.playerBackgroundStyle == 0 || settings.playerBackgroundStyle == 2) {
+        if (!isLowRamDevice && (settings.playerBackgroundStyle == 0 || settings.playerBackgroundStyle == 2)) {
             AsyncImage(
                 model = song.albumArtUri,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().blur(if (settings.highBlurBackdrop) 85.dp else 30.dp)
+                modifier = Modifier.fillMaxSize().blur(if (settings.highBlurBackdrop) 24.dp else 12.dp)
             )
         }
         Box(
@@ -317,41 +321,60 @@ fun NowPlayingSheet(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
-                                AsyncImage(
-                                    model = song.albumArtUri,
-                                    contentDescription = song.album,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxWidth(0.88f)
-                                        .aspectRatio(1f)
-                                        .heightIn(max = 300.dp)
-                                        .scale(artScale)
-                                        .clip(RoundedCornerShape(20.dp))
-                                        .background(SurfaceElevated)
-                                )
+                                AnimatedContent(
+                                    targetState = song.albumArtUri,
+                                    transitionSpec = {
+                                        (fadeIn(tween(180)) + scaleIn(initialScale = 0.96f, animationSpec = tween(180))) togetherWith
+                                            fadeOut(tween(120))
+                                    },
+                                    label = "songArtworkTransition"
+                                ) { artworkUri ->
+                                    AsyncImage(
+                                        model = artworkUri,
+                                        contentDescription = song.album,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxWidth(0.88f)
+                                            .aspectRatio(1f)
+                                            .heightIn(max = 300.dp)
+                                            .scale(artScale)
+                                            .clip(RoundedCornerShape(20.dp))
+                                            .background(SurfaceElevated)
+                                    )
+                                }
                                 Spacer(modifier = Modifier.height(26.dp))
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = song.title,
-                                            color = Color.White,
-                                            fontSize = 21.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Spacer(modifier = Modifier.height(3.dp))
-                                        Text(
-                                            text = song.artist,
-                                            color = Color.White.copy(alpha = 0.78f),
-                                            fontSize = 15.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                    AnimatedContent(
+                                        targetState = song,
+                                        transitionSpec = {
+                                            (fadeIn(tween(170)) + slideInVertically { it / 8 }) togetherWith
+                                                (fadeOut(tween(110)) + slideOutVertically { -it / 10 })
+                                        },
+                                        label = "songMetadataTransition",
+                                        modifier = Modifier.weight(1f)
+                                    ) { displayedSong ->
+                                        Column {
+                                            Text(
+                                                text = displayedSong.title,
+                                                color = Color.White,
+                                                fontSize = 21.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Spacer(modifier = Modifier.height(3.dp))
+                                            Text(
+                                                text = displayedSong.artist,
+                                                color = Color.White.copy(alpha = 0.78f),
+                                                fontSize = 15.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                     IconButton(onClick = onToggleFavorite) {
                                         Icon(
