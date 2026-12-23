@@ -373,6 +373,7 @@ fun OfflineMusicApp() {
                 )
                 tab == AppTab.LIBRARY -> LibraryScreen(
                     songs = songs,
+                    liquidGlassEnabled = settings.liquidGlassEnabled,
                     favorites = favorites,
                     playlists = playlists,
                     totalPlays = totalPlays,
@@ -939,6 +940,7 @@ fun HomeScreen(
 @Composable
 fun LibraryScreen(
     songs: List<Song>,
+    liquidGlassEnabled: Boolean,
     favorites: Set<Long>,
     playlists: List<UserPlaylist>,
     totalPlays: Int,
@@ -1346,6 +1348,7 @@ fun LibraryScreen(
                                     coverUri = pl.coverUri,
                                     colors = listOf(Color(0xFF43A047), Color(0xFF1B5E20)),
                                     icon = Icons.Rounded.QueueMusic,
+                                    liquidGlassEnabled = liquidGlassEnabled,
                                     onClick = { onOpenPlaylist(pl) },
                                     onLongClick = { actionTargetPlaylist = pl }
                                 )
@@ -1636,6 +1639,7 @@ private fun PlaylistGradientCard(
     coverUri: String?,
     colors: List<Color>,
     icon: ImageVector,
+    liquidGlassEnabled: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
@@ -1651,7 +1655,8 @@ private fun PlaylistGradientCard(
             modifier = Modifier
                 .size(142.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(Brush.linearGradient(colors)),
+                .background(if (liquidGlassEnabled) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.24f), colors.first().copy(alpha = 0.72f), colors.last().copy(alpha = 0.45f))) else Brush.linearGradient(colors))
+                .border(if (liquidGlassEnabled) 1.5.dp else 1.dp, if (liquidGlassEnabled) Color.White.copy(alpha = 0.38f) else GlassStroke, RoundedCornerShape(18.dp)),
             contentAlignment = Alignment.Center
         ) {
             if (!coverUri.isNullOrBlank()) {
@@ -2004,6 +2009,15 @@ fun SettingsScreen(
                                 )
                             }
                         }
+
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
+
+                        SettingsSwitchRow(
+                            icon = Icons.Rounded.WaterDrop,
+                            title = "Liquid Glass effects",
+                            subtitle = "Translucent surfaces, soft highlights and glass-style playlist cards",
+                            checked = settings.liquidGlassEnabled
+                        ) { onUpdateSettings(settings.copy(liquidGlassEnabled = it)) }
 
                         HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
 
