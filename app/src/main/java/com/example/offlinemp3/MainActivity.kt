@@ -124,6 +124,10 @@ fun OfflineMusicApp() {
         contract = ActivityResultContracts.RequestPermission()
     ) { granted -> hasPermission = granted }
 
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { /* Permission state is managed by Android. */ }
+
     LaunchedEffect(Unit) {
         if (!hasPermission) launcher.launch(permission)
     }
@@ -565,6 +569,11 @@ fun OfflineMusicApp() {
                     } catch (_: Exception) {}
                 },
                 onRescan = { appScope.launch { reloadSongs(settings) } },
+                onRequestNotificationPermission = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                },
                 onBack = { showSettings = false }
             )
         }
@@ -800,12 +809,6 @@ fun HomeScreen(
                         ) {
                             AsyncImage(
                                 model = song.albumArtUri,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize().blur(30.dp).alpha(0.58f)
-                            )
-                            AsyncImage(
-                                model = song.albumArtUri,
                                 contentDescription = song.album,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize().padding(7.dp).clip(RoundedCornerShape(19.dp))
@@ -869,7 +872,7 @@ fun HomeScreen(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
             }
-            items(recents, key = { it.id }) { song ->
+            items(recents, key = { "recent-${it.id}" }) { song ->
                 Box(modifier = Modifier.padding(horizontal = 20.dp)) {
                     TrackListRow(
                         song = song,
@@ -898,7 +901,7 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     items(artists) { (artistName, tracks) ->
-                        val palette = artistPalettes[kotlin.math.abs(artistName.hashCode()) % artistPalettes.size]
+                        val palette = artistPalettes[Math.floorMod(artistName.hashCode(), artistPalettes.size)]
                         ArtistCard(
                             artistName = artistName,
                             trackCount = tracks.size,
@@ -979,7 +982,7 @@ fun HomeScreen(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
             }
-            items(songs.drop(6).take(12), key = { it.id }) { song ->
+            items(songs.drop(6).take(12), key = { "listen-again-${it.id}" }) { song ->
                 Box(modifier = Modifier.padding(horizontal = 20.dp)) {
                     TrackListRow(
                         song = song,
@@ -1975,6 +1978,7 @@ fun SettingsScreen(
     onPickLyricsFolder: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onRescan: () -> Unit,
+    onRequestNotificationPermission: () -> Unit,
     onBack: () -> Unit
 ) {
     var search by remember { mutableStateOf("") }
@@ -2240,41 +2244,24 @@ fun SettingsScreen(
 
                         HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
 
-                        SettingsSwitchRow(
-                            icon = Icons.Rounded.BlurOn,
-                            title = "High blur atmospheric backdrop",
-                            subtitle = "Deeper album art blur on Now Playing",
-                            checked = settings.highBlurBackdrop
-                        ) { onUpdateSettings(settings.copy(highBlurBackdrop = it)) }
-
-                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
-
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
-                                    val nextStyle = (settings.playerBackgroundStyle + 1) % 4
-                                    onUpdateSettings(settings.copy(playerBackgroundStyle = nextStyle))
-                                }
+                                .clickable(onClick = onRequestNotificationPermission)
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Rounded.Palette, contentDescription = null, tint = Color.White)
+                            Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = Color.White)
                             Spacer(modifier = Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Now Playing background", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                Text("Notification permission", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                                 Text(
-                                    listOf("Album blur", "Aurora flow", "Artwork glow", "Midnight")[settings.playerBackgroundStyle.coerceIn(0, 3)],
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) "Allow playback notifications" else "Managed by Android on this version",
                                     color = TextMuted,
                                     fontSize = 12.sp
                                 )
                             }
-                            TextButton(onClick = {
-                                val nextStyle = (settings.playerBackgroundStyle + 1) % 4
-                                onUpdateSettings(settings.copy(playerBackgroundStyle = nextStyle))
-                            }) {
-                                Text("Change", color = Color.White, fontWeight = FontWeight.Bold)
-                            }
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = TextMuted)
                         }
 
                         HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
