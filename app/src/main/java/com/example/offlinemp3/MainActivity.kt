@@ -354,7 +354,10 @@ fun OfflineMusicApp() {
     ) {
         AnimatedContent(
             targetState = activeTab,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            transitionSpec = {
+                (fadeIn(tween(220)) + slideInHorizontally(initialOffsetX = { it / 18 }, animationSpec = spring(stiffness = Spring.StiffnessMediumLow))) togetherWith
+                    (fadeOut(tween(160)) + slideOutHorizontally(targetOffsetX = { -it / 24 }, animationSpec = tween(180)))
+            },
             label = "tabTransition"
         ) { tab ->
             when {
@@ -368,58 +371,11 @@ fun OfflineMusicApp() {
                     onPlay = { s, q, src -> playSong(s, q, src) },
                     onOpenSettings = { showSettings = true }
                 )
-                tab == AppTab.LIBRARY -> LibraryScreen(
+                tab == AppTab.LIBRARY -> SongsScreen(
                     songs = songs,
-                    favorites = favorites,
-                    playlists = playlists,
-                    totalPlays = totalPlays,
-                    totalMinutesListened = totalMinutesListened,
                     currentSong = currentSong,
                     isPlaying = isPlaying,
-                    section = librarySection,
-                    filterTitle = libraryFilterTitle,
-                    filterSongs = libraryFilterSongs,
-                    openPlaylist = openPlaylist,
-                    onChangeSection = {
-                        librarySection = it
-                        libraryFilterSongs = null
-                        libraryFilterTitle = null
-                        openPlaylistId = null
-                    },
-                    onOpenFilteredSongs = { title, list ->
-                        libraryFilterTitle = title
-                        libraryFilterSongs = list
-                        openPlaylistId = null
-                    },
-                    onOpenPlaylist = { pl ->
-                        openPlaylistId = pl.id
-                    },
-                    onClosePlaylist = { openPlaylistId = null },
-                    onClearFilter = {
-                        libraryFilterTitle = null
-                        libraryFilterSongs = null
-                    },
-                    onCreatePlaylist = { name ->
-                        playlists = store.createPlaylist(name)
-                    },
-                    onRenamePlaylist = { plId, name ->
-                        playlists = store.renamePlaylist(plId, name)
-                    },
-                    onPickPlaylistCover = { plId ->
-                        coverPickerPlaylistId = plId
-                        coverImageLauncher.launch(arrayOf("image/*"))
-                    },
-                    onSetPlaylistSongs = { plId, songIds ->
-                        playlists = store.setPlaylistSongs(plId, songIds)
-                    },
-                    onRemoveSongFromPlaylist = { plId, songId ->
-                        playlists = store.removeSongFromPlaylist(plId, songId)
-                    },
-                    onDeletePlaylist = { plId ->
-                        playlists = store.deletePlaylist(plId)
-                        if (openPlaylistId == plId) openPlaylistId = null
-                    },
-                    onPlay = { s, q, src -> playSong(s, q, src) },
+                    onPlay = { s -> playSong(s, songs, "All Songs") },
                     onOpenSettings = { showSettings = true }
                 )
                 tab == AppTab.SEARCH -> SearchScreen(
@@ -1674,6 +1630,98 @@ private fun PlaylistGradientCard(
         Spacer(modifier = Modifier.height(8.dp))
         Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(subtitle, color = TextMuted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+fun SongsScreen(
+    songs: List<Song>,
+    currentSong: Song?,
+    isPlaying: Boolean,
+    onPlay: (Song) -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    val visibleSongs = remember(songs, query) {
+        if (query.isBlank()) songs else songs.filter {
+            it.title.contains(query, ignoreCase = true) ||
+                it.artist.contains(query, ignoreCase = true) ||
+                it.album.contains(query, ignoreCase = true)
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().statusBarsPadding(),
+        contentPadding = PaddingValues(top = 18.dp, bottom = if (currentSong != null) 160.dp else 96.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text("Your music", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    Text("${songs.size} songs stored offline", color = TextMuted, fontSize = 13.sp)
+                }
+                IconButton(onClick = onOpenSettings) {
+                    Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = Color.White)
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                placeholder = { Text("Find a song, artist or album", color = TextMuted) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = TextMuted) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = TextMuted)
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = SurfaceCard,
+                    unfocusedContainerColor = SurfaceCard,
+                    focusedBorderColor = Color.White.copy(alpha = 0.24f),
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.06f),
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White
+                )
+            )
+            Spacer(Modifier.height(18.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("All songs", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f))
+                Text("${visibleSongs.size}", color = TextMuted, fontSize = 13.sp)
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+        if (visibleSongs.isEmpty()) {
+            item {
+                Text(
+                    if (songs.isEmpty()) "No audio files found yet" else "No matching songs",
+                    color = TextMuted,
+                    modifier = Modifier.fillMaxWidth().padding(24.dp)
+                )
+            }
+        } else {
+            items(visibleSongs, key = { it.id }) { song ->
+                Box(Modifier.padding(horizontal = 20.dp)) {
+                    TrackListRow(
+                        song = song,
+                        isCurrent = currentSong?.id == song.id,
+                        isPlaying = isPlaying && currentSong?.id == song.id,
+                        onClick = { onPlay(song) }
+                    )
+                }
+            }
+        }
     }
 }
 

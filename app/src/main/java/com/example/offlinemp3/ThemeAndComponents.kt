@@ -343,7 +343,7 @@ fun LiquidGlassBottomDock(
                 listOf(AppTab.HOME, AppTab.LIBRARY).forEach { tab ->
                     val selected = activeTab == tab
                     val bgColor by animateColorAsState(
-                        targetValue = if (selected) Color.White.copy(alpha = 0.14f) else Color.Transparent,
+                        targetValue = if (selected) Color.White.copy(alpha = 0.16f) else Color.Transparent,
                         label = "tabBg"
                     )
                     val iconTint by animateColorAsState(
@@ -352,7 +352,7 @@ fun LiquidGlassBottomDock(
                     )
                     val scale by animateFloatAsState(
                         targetValue = if (selected) 1.0f else 0.94f,
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
                         label = "tabScale"
                     )
 
@@ -371,7 +371,7 @@ fun LiquidGlassBottomDock(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = if (tab == AppTab.HOME) Icons.Rounded.Home else Icons.Rounded.LibraryMusic,
+                            imageVector = if (tab == AppTab.HOME) Icons.Rounded.Home else Icons.Rounded.MusicNote,
                             contentDescription = tab.label,
                             tint = iconTint,
                             modifier = Modifier.size(22.dp)
