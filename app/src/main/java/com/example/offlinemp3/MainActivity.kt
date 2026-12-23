@@ -940,6 +940,7 @@ fun HomeScreen(
 @Composable
 fun LibraryScreen(
     songs: List<Song>,
+    liquidGlassEnabled: Boolean,
     favorites: Set<Long>,
     playlists: List<UserPlaylist>,
     totalPlays: Int,
