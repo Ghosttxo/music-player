@@ -1,7 +1,3 @@
-import java.util.Base64
-import java.util.zip.GZIPInputStream
-import java.io.ByteArrayInputStream
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -13,7 +9,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.example.offlinemp3"
+        applicationId = "com.origin.music"
         minSdk = 26
         targetSdk = 35
         versionCode = 4
