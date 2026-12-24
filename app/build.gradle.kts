@@ -20,6 +20,23 @@ android {
         versionName = "4.0"
     }
 
+    // Release key comes from environment variables, never from the repository.
+    signingConfigs {
+        create("release") {
+            System.getenv("KEYSTORE_FILE")?.let { storeFile = file(it) }
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+            keyAlias = "origin"
+            keyPassword = System.getenv("KEYSTORE_PASSWORD")
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+
     buildFeatures {
         compose = true
     }
