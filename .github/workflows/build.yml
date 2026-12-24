@@ -1,4 +1,4 @@
-name: Build Release APK
+name: Build Release APK and AAB
 
 on:
   pull_request:
@@ -33,14 +33,17 @@ jobs:
           test -n "$KEYSTORE_BASE64" || { echo "Add the KEYSTORE_BASE64 secret"; exit 1; }
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
 
-      - name: Assemble Release APK
+      - name: Assemble Release APK and App Bundle
         env:
           KEYSTORE_FILE: ${{ runner.temp }}/release.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: gradle assembleRelease --no-daemon
+        run: gradle assembleRelease bundleRelease --no-daemon
 
-      - name: Upload Release APK artifact
+      - name: Upload Release APK and AAB artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: origin-release-apk
-          path: app/build/outputs/apk/release/app-release.apk
+          name: origin-release-apk-and-aab
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
