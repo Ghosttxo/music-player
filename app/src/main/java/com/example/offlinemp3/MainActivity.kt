@@ -1114,10 +1114,9 @@ fun LibraryScreen(
                         DropdownMenu(
                             expanded = showPlaylistOriginMenu,
                             onDismissRequest = { showPlaylistOriginMenu = false },
-                            modifier = Modifier
-                                .width(248.dp)
-                                .background(Color(0xFF1A1A20), RoundedCornerShape(24.dp))
-                                .clip(RoundedCornerShape(24.dp))
+                            modifier = Modifier.width(248.dp),
+                            shape = RoundedCornerShape(24.dp),
+                            containerColor = Color(0xFF1A1A20)
                         ) {
                             DropdownMenuItem(
                                 leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, tint = Color.White) },
