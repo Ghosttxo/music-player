@@ -1,6 +1,8 @@
 package com.example.offlinemp3
 
+import android.app.ActivityManager
 import android.content.Context
+import android.graphics.drawable.BitmapDrawable
 import android.media.AudioManager
 import androidx.compose.animation.*
 import androidx.compose.animation.core.Animatable
@@ -13,6 +15,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
@@ -31,6 +36,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -45,7 +51,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.ImageLoader
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import androidx.palette.graphics.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -80,6 +89,52 @@ fun NowPlayingSheet(
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
+    val isLowRamDevice = remember(context) {
+        (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice
+    }
+    val artworkImageLoader = remember(context) { ImageLoader(context) }
+    var artworkGradientColors by remember(song.id) {
+        mutableStateOf(
+            listOf(
+                Color(0xFF34313E),
+                Color(0xFF25232D),
+                Color(0xFF17171D)
+            )
+        )
+    }
+
+    // Extract a tiny colour palette once per track. The UI animates the colours;
+    // no full-resolution artwork is kept blurred behind the player.
+    LaunchedEffect(song.id, song.albumArtUri) {
+        val extracted = withContext(Dispatchers.IO) {
+            runCatching {
+                val request = ImageRequest.Builder(context)
+                    .data(song.albumArtUri)
+                    .size(96)
+                    .allowHardware(false)
+                    .build()
+                val result = artworkImageLoader.execute(request)
+                val bitmap = (result.drawable as? BitmapDrawable)?.bitmap
+                    ?: return@runCatching null
+                withContext(Dispatchers.Default) {
+                    val palette = Palette.from(bitmap).maximumColorCount(12).generate()
+                    val first = palette.darkVibrantSwatch?.rgb
+                        ?: palette.vibrantSwatch?.rgb
+                        ?: palette.dominantSwatch?.rgb
+                        ?: 0xFF34313E.toInt()
+                    val second = palette.lightVibrantSwatch?.rgb
+                        ?: palette.mutedSwatch?.rgb
+                        ?: palette.dominantSwatch?.rgb
+                        ?: first
+                    val third = palette.darkMutedSwatch?.rgb
+                        ?: palette.darkVibrantSwatch?.rgb
+                        ?: 0xFF17171D.toInt()
+                    listOf(Color(first), Color(second), Color(third))
+                }
+            }.getOrNull()
+        }
+        if (extracted != null) artworkGradientColors = extracted
+    }
     val view = androidx.compose.ui.platform.LocalView.current
     DisposableEffect(settings.keepScreenOnNowPlaying) {
         val prev = view.keepScreenOn
@@ -190,72 +245,94 @@ fun NowPlayingSheet(
     ) {
         val atmosphere = rememberInfiniteTransition(label = "albumAtmosphere")
         val glowPulse by atmosphere.animateFloat(
-            initialValue = 0.82f,
-            targetValue = 1.12f,
+            initialValue = 0.96f,
+            targetValue = if (isLowRamDevice) 0.96f else 1.04f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 6200),
+                animation = tween(durationMillis = 10000),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "glowPulse"
         )
+        val ambientColorOne by androidx.compose.animation.animateColorAsState(
+            targetValue = artworkGradientColors[0],
+            animationSpec = tween(1100),
+            label = "ambientColorOne"
+        )
+        val ambientColorTwo by androidx.compose.animation.animateColorAsState(
+            targetValue = artworkGradientColors[1],
+            animationSpec = tween(1300),
+            label = "ambientColorTwo"
+        )
+        val ambientColorThree by androidx.compose.animation.animateColorAsState(
+            targetValue = artworkGradientColors[2],
+            animationSpec = tween(1500),
+            label = "ambientColorThree"
+        )
 
-        // Selectable background modes. Aurora and Artwork Glow use moving colour fields.
-        if (settings.playerBackgroundStyle == 1 || settings.playerBackgroundStyle == 2) {
+        // One fully opaque, artwork-derived ambient background.
         Box(
             modifier = Modifier
-                .align(Alignment.TopStart)
-                .offset(x = (-90f + (glowPulse - 0.82f) * 170f).dp, y = (80f + (glowPulse - 0.82f) * 55f).dp)
-                .size(360.dp)
-                .graphicsLayer {
-                    scaleX = glowPulse
-                    scaleY = glowPulse
-                    alpha = 0.22f
-                }
-                .blur(90.dp)
+                .fillMaxSize()
                 .background(
-                    Brush.radialGradient(
-                        listOf(Color(0xFFB45BFF), Color(0x00B45BFF))
-                    ),
-                    CircleShape
+                    Brush.linearGradient(
+                        listOf(ambientColorOne, ambientColorTwo, ambientColorThree, ambientColorOne)
+                    )
                 )
         )
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = (110f - (glowPulse - 0.82f) * 145f).dp, y = (-90f - (glowPulse - 0.82f) * 65f).dp)
-                .size(320.dp)
-                .graphicsLayer {
-                    scaleX = 1.18f - (glowPulse - 0.82f) * 0.5f
-                    scaleY = 1.18f - (glowPulse - 0.82f) * 0.5f
-                    alpha = 0.18f
-                }
-                .blur(100.dp)
-                .background(
-                    Brush.radialGradient(
-                        listOf(Color(0xFFFA5D78), Color(0x00FA5D78))
-                    ),
-                    CircleShape
-                )
-        )
-        }
-
-        // Album artwork is optional in the background, not forced on every style.
-        if (settings.playerBackgroundStyle == 0 || settings.playerBackgroundStyle == 2) {
-            AsyncImage(
-                model = song.albumArtUri,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().blur(if (settings.highBlurBackdrop) 85.dp else 30.dp)
+        if (!isLowRamDevice) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset(
+                        x = ((glowPulse - 1f) * 42f - 54f).dp,
+                        y = (72f + (glowPulse - 1f) * 22f).dp
+                    )
+                    .size(350.dp)
+                    .graphicsLayer {
+                        val drift = glowPulse - 1f
+                        scaleX = 1.035f + drift * 0.10f
+                        scaleY = 1.035f + drift * 0.10f
+                        alpha = 0.42f
+                    }
+                    .blur(78.dp)
+                    .background(
+                        Brush.radialGradient(listOf(ambientColorTwo.copy(alpha = 0.96f), Color.Transparent)),
+                        CircleShape
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(
+                        x = (58f - (glowPulse - 1f) * 38f).dp,
+                        y = (-66f - (glowPulse - 1f) * 24f).dp
+                    )
+                    .size(330.dp)
+                    .graphicsLayer {
+                        val drift = glowPulse - 1f
+                        scaleX = 1.04f - drift * 0.08f
+                        scaleY = 1.04f - drift * 0.08f
+                        alpha = 0.38f
+                    }
+                    .blur(86.dp)
+                    .background(
+                        Brush.radialGradient(listOf(ambientColorOne.copy(alpha = 0.94f), Color.Transparent)),
+                        CircleShape
+                    )
             )
         }
         Box(
-            modifier = Modifier.fillMaxSize().background(
-                when (settings.playerBackgroundStyle) {
-                    1 -> Brush.linearGradient(listOf(Color(0xFF101A35), Color(0xFF25103B), Color(0xFF071F2A)))
-                    3 -> Brush.verticalGradient(listOf(Color(0xFF11131B), Color(0xFF08090E), Color.Black))
-                    else -> Brush.verticalGradient(listOf(Color(0x99121010), Color(0xB3100E12), Color(0xE80A0A0D)))
-                }
-            )
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF17131B).copy(alpha = 0.28f),
+                            Color(0xFF100F17).copy(alpha = 0.36f),
+                            Color(0xFF08090E).copy(alpha = 0.56f)
+                        )
+                    )
+                )
         )
 
         Column(
@@ -317,41 +394,65 @@ fun NowPlayingSheet(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
-                                AsyncImage(
-                                    model = song.albumArtUri,
-                                    contentDescription = song.album,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxWidth(0.88f)
-                                        .aspectRatio(1f)
-                                        .heightIn(max = 300.dp)
-                                        .scale(artScale)
-                                        .clip(RoundedCornerShape(20.dp))
-                                        .background(SurfaceElevated)
-                                )
+                                AnimatedContent(
+                                    targetState = song.albumArtUri,
+                                    transitionSpec = {
+                                        (fadeIn(tween(220)) + slideInHorizontally { it / 5 } + scaleIn(initialScale = 0.98f, animationSpec = tween(220))) togetherWith
+                                            (fadeOut(tween(160)) + slideOutHorizontally { -it / 6 })
+                                    },
+                                    label = "songArtworkTransition"
+                                ) { artworkUri ->
+                                    AsyncImage(
+                                        model = artworkUri,
+                                        contentDescription = song.album,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxWidth(0.94f)
+                                            .aspectRatio(1f)
+                                            .heightIn(max = 340.dp)
+                                            .scale(artScale)
+                                            .shadow(
+                                                elevation = 18.dp,
+                                                shape = RoundedCornerShape(20.dp),
+                                                clip = false
+                                            )
+                                            .clip(RoundedCornerShape(20.dp))
+                                            .background(SurfaceElevated)
+                                    )
+                                }
                                 Spacer(modifier = Modifier.height(26.dp))
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = song.title,
-                                            color = Color.White,
-                                            fontSize = 21.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Spacer(modifier = Modifier.height(3.dp))
-                                        Text(
-                                            text = song.artist,
-                                            color = Color.White.copy(alpha = 0.78f),
-                                            fontSize = 15.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                    AnimatedContent(
+                                        targetState = song,
+                                        transitionSpec = {
+                                            (fadeIn(tween(190)) + slideInHorizontally { it / 5 }) togetherWith
+                                                (fadeOut(tween(140)) + slideOutHorizontally { -it / 6 })
+                                        },
+                                        label = "songMetadataTransition",
+                                        modifier = Modifier.weight(1f)
+                                    ) { displayedSong ->
+                                        Column {
+                                            Text(
+                                                text = displayedSong.title,
+                                                color = Color.White,
+                                                fontSize = 21.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Spacer(modifier = Modifier.height(3.dp))
+                                            Text(
+                                                text = displayedSong.artist,
+                                                color = Color.White.copy(alpha = 0.78f),
+                                                fontSize = 15.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                     IconButton(onClick = onToggleFavorite) {
                                         Icon(
@@ -570,34 +671,12 @@ fun NowPlayingSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            Box {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .fillMaxWidth()
-                        .height(7.dp)
-                        .graphicsLayer { alpha = 0.18f + (glowPulse - 0.82f) * 0.22f }
-                        .blur(8.dp)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Color(0xFFB45BFF), Color.White, Color(0xFFFA5D78)),
-                                startX = 0f,
-                                endX = 900f
-                            ),
-                            RoundedCornerShape(50)
-                        )
-                )
-                Slider(
-                    value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),
-                    onValueChange = { onSeek(it.toLong()) },
-                    valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
-                    colors = SliderDefaults.colors(
-                        thumbColor = Color.White,
-                        activeTrackColor = Color.White.copy(alpha = 0.96f),
-                        inactiveTrackColor = Color.White.copy(alpha = 0.22f)
-                    )
-                )
-            }
+            OriginLevelBar(
+                value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),
+                valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
+                onValueChange = { onSeek(it.toLong()) },
+                modifier = Modifier.fillMaxWidth()
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -797,14 +876,14 @@ fun NowPlayingSheet(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.VolumeUp, contentDescription = null, tint = TextMuted, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Slider(
+                        OriginLevelBar(
                             value = curVol,
+                            valueRange = 0f..maxVol.toFloat(),
                             onValueChange = {
                                 curVol = it
                                 audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, it.toInt(), 0)
                             },
-                            valueRange = 0f..maxVol.toFloat(),
-                            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White)
+                            modifier = Modifier.weight(1f)
                         )
                     }
                     techInfo?.let { info ->
@@ -1003,5 +1082,48 @@ private fun InfoRow(label: String, value: String) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, color = TextMuted, fontSize = 13.sp)
         Text(value, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+
+@Composable
+private fun OriginLevelBar(
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val range = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.001f)
+    val progress = ((value - valueRange.start) / range).coerceIn(0f, 1f)
+    Canvas(
+        modifier = modifier
+            .height(28.dp)
+            .pointerInput(valueRange) {
+                detectTapGestures { point ->
+                    onValueChange(valueRange.start + (point.x / size.width.coerceAtLeast(1) * range).coerceIn(0f, range))
+                }
+            }
+            .pointerInput(valueRange) {
+                detectDragGestures { change, _ ->
+                    change.consume()
+                    onValueChange(valueRange.start + (change.position.x / size.width.coerceAtLeast(1) * range).coerceIn(0f, range))
+                }
+            }
+    ) {
+        val trackHeight = 8.dp.toPx()
+        val top = (size.height - trackHeight) / 2f
+        val radius = androidx.compose.ui.geometry.CornerRadius(trackHeight / 2f)
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.28f),
+            topLeft = androidx.compose.ui.geometry.Offset(0f, top),
+            size = androidx.compose.ui.geometry.Size(size.width, trackHeight),
+            cornerRadius = radius
+        )
+        drawRoundRect(
+            color = Color.White,
+            topLeft = androidx.compose.ui.geometry.Offset(0f, top),
+            size = androidx.compose.ui.geometry.Size(size.width * progress, trackHeight),
+            cornerRadius = radius
+        )
     }
 }

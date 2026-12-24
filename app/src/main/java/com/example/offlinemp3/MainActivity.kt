@@ -1,6 +1,9 @@
 package com.example.offlinemp3
 
 import android.Manifest
+import android.app.Activity
+import android.webkit.MimeTypeMap
+import java.io.File
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -17,6 +20,8 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,6 +44,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -54,13 +60,38 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import coil.compose.AsyncImage
 import com.google.common.util.concurrent.MoreExecutors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private fun outfitTypography(): Typography {
+    val base = Typography()
+    return base.copy(
+        displayLarge = base.displayLarge.copy(fontFamily = OutfitFontFamily),
+        displayMedium = base.displayMedium.copy(fontFamily = OutfitFontFamily),
+        displaySmall = base.displaySmall.copy(fontFamily = OutfitFontFamily),
+        headlineLarge = base.headlineLarge.copy(fontFamily = OutfitFontFamily),
+        headlineMedium = base.headlineMedium.copy(fontFamily = OutfitFontFamily),
+        headlineSmall = base.headlineSmall.copy(fontFamily = OutfitFontFamily),
+        titleLarge = base.titleLarge.copy(fontFamily = OutfitFontFamily),
+        titleMedium = base.titleMedium.copy(fontFamily = OutfitFontFamily),
+        titleSmall = base.titleSmall.copy(fontFamily = OutfitFontFamily),
+        bodyLarge = base.bodyLarge.copy(fontFamily = OutfitFontFamily),
+        bodyMedium = base.bodyMedium.copy(fontFamily = OutfitFontFamily),
+        bodySmall = base.bodySmall.copy(fontFamily = OutfitFontFamily),
+        labelLarge = base.labelLarge.copy(fontFamily = OutfitFontFamily),
+        labelMedium = base.labelMedium.copy(fontFamily = OutfitFontFamily),
+        labelSmall = base.labelSmall.copy(fontFamily = OutfitFontFamily)
+    )
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(
+                typography = outfitTypography(),
                 colorScheme = darkColorScheme(
                     background = BgPureBlack,
                     surface = SurfaceCard,
@@ -96,11 +127,27 @@ fun OfflineMusicApp() {
         contract = ActivityResultContracts.RequestPermission()
     ) { granted -> hasPermission = granted }
 
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { /* Permission state is managed by Android. */ }
+
     LaunchedEffect(Unit) {
         if (!hasPermission) launcher.launch(permission)
     }
 
     var settings by remember { mutableStateOf(store.getSettings()) }
+
+    LaunchedEffect(settings.force120Hz) {
+        val activity = context as? Activity ?: return@LaunchedEffect
+        val preferredMode = if (settings.force120Hz) {
+            activity.windowManager.defaultDisplay.supportedModes
+                .filter { it.refreshRate >= 119f }
+                .minByOrNull { kotlin.math.abs(it.refreshRate - 120f) }
+        } else null
+        activity.window.attributes = activity.window.attributes.apply {
+            preferredDisplayModeId = preferredMode?.modeId ?: 0
+        }
+    }
     var rawSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var allFolders by remember { mutableStateOf<List<MusicFolder>>(emptyList()) }
     var favorites by remember { mutableStateOf(store.getFavorites()) }
@@ -169,10 +216,24 @@ fun OfflineMusicApp() {
         val plId = coverPickerPlaylistId
         coverPickerPlaylistId = null
         if (uri != null && plId != null) {
-            try {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (_: Exception) {}
-            playlists = store.updatePlaylistCover(plId, uri.toString())
+            // Keep a private copy: some document providers return temporary or non-persistable URIs.
+            runCatching {
+                val mime = context.contentResolver.getType(uri)
+                val extension = MimeTypeMap.getSingleton()
+                    .getExtensionFromMimeType(mime) ?: "jpg"
+                val coverDirectory = File(context.filesDir, "playlist-covers").apply { mkdirs() }
+                val destination = File(coverDirectory, "${plId}-${System.currentTimeMillis()}.$extension")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    destination.outputStream().use { output -> input.copyTo(output) }
+                } ?: error("Unable to open selected image")
+                playlists = store.updatePlaylistCover(plId, Uri.fromFile(destination).toString())
+            }
+        }
+    }
+
+    LaunchedEffect(coverPickerPlaylistId) {
+        if (coverPickerPlaylistId != null) {
+            coverImageLauncher.launch(arrayOf("image/*"))
         }
     }
 
@@ -226,9 +287,11 @@ fun OfflineMusicApp() {
         mediaController?.setPlaybackSpeed(settings.playbackSpeed)
     }
 
-    fun reloadSongs(activeSettings: AppSettings = settings) {
+    suspend fun reloadSongs(activeSettings: AppSettings = settings) {
         if (hasPermission) {
-            val result = MusicRepository.loadLocalLibrary(context, activeSettings)
+            val result = withContext(Dispatchers.IO) {
+                MusicRepository.loadLocalLibrary(context, activeSettings)
+            }
             rawSongs = result.songs
             allFolders = result.allFolders
         }
@@ -243,6 +306,8 @@ fun OfflineMusicApp() {
     ) {
         reloadSongs(settings)
     }
+
+    val appScope = rememberCoroutineScope()
 
     // Playback polling + smooth Crossfade (fade-out at end / fade-in at start up to 10s)
     LaunchedEffect(isPlaying, mediaController, settings.crossfadeEnabled, settings.crossfadeSeconds) {
@@ -271,7 +336,7 @@ fun OfflineMusicApp() {
                     ctrl.volume = 1f
                 }
             }
-            delay(500)
+            delay(250)
             tick++
             if (tick % 20 == 0) {
                 store.addListenedMs(5000L)
@@ -467,7 +532,7 @@ fun OfflineMusicApp() {
                     }
                 }
 
-                LiquidGlassBottomDock(
+                AppBottomDock(
                     activeTab = activeTab,
                     onSelect = {
                         activeTab = it
@@ -506,7 +571,12 @@ fun OfflineMusicApp() {
                         context.startActivity(intent)
                     } catch (_: Exception) {}
                 },
-                onRescan = { reloadSongs(settings) },
+                onRescan = { appScope.launch { reloadSongs(settings) } },
+                onRequestNotificationPermission = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                },
                 onBack = { showSettings = false }
             )
         }
@@ -679,7 +749,7 @@ fun HomeScreen(
                         .size(38.dp)
                         .clip(CircleShape)
                         .background(SurfaceElevated)
-                        .border(1.dp, GlassStroke, CircleShape)
+                        .border(1.dp, Color(0xFF2A2A30), CircleShape)
                         .clickable(onClick = onOpenSettings),
                     contentAlignment = Alignment.Center
                 ) {
@@ -696,17 +766,34 @@ fun HomeScreen(
             ) {
                 items(chips) { chip ->
                     val selected = chip == selectedChip
+                    val pillTransition = updateTransition(targetState = selected, label = "homeCategoryPill")
+                    val pillColor by pillTransition.animateColor(
+                        transitionSpec = { spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy) },
+                        label = "pillColor"
+                    ) { active -> if (active) Color.White else SurfaceCard }
+                    val textColor by pillTransition.animateColor(
+                        transitionSpec = { spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy) },
+                        label = "pillTextColor"
+                    ) { active -> if (active) Color.Black else Color.White }
+                    val pillScale by pillTransition.animateFloat(
+                        transitionSpec = { spring(stiffness = Spring.StiffnessMedium, dampingRatio = Spring.DampingRatioNoBouncy) },
+                        label = "pillScale"
+                    ) { active -> if (active) 1f else 0.97f }
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(if (selected) Color.White else SurfaceCard)
-                            .border(1.dp, if (selected) Color.White else GlassStroke, RoundedCornerShape(22.dp))
+                            .graphicsLayer {
+                                scaleX = pillScale
+                                scaleY = pillScale
+                            }
+                            .clip(CircleShape)
+                            .background(pillColor)
+                            .border(1.dp, if (selected) Color.White else Color(0xFF2A2A30), CircleShape)
                             .clickable { selectedChip = chip }
-                            .padding(horizontal = 18.dp, vertical = 9.dp)
+                            .padding(horizontal = 19.dp, vertical = 10.dp)
                     ) {
                         Text(
                             chip,
-                            color = if (selected) Color.Black else Color.White,
+                            color = textColor,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -730,22 +817,16 @@ fun HomeScreen(
                     contentPadding = PaddingValues(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    items(topPicks, key = { it.id }) { song ->
+                    items(topPicks, key = { it.id }, contentType = { "featured-song" }) { song ->
                         Box(
                             modifier = Modifier
                                 .width(268.dp)
                                 .height(312.dp)
                                 .clip(RoundedCornerShape(24.dp))
                                 .background(SurfaceElevated)
-                                .border(1.dp, GlassStroke, RoundedCornerShape(24.dp))
+                                .border(1.dp, Color(0xFF2A2A30), RoundedCornerShape(24.dp))
                                 .clickable { onPlay(song, filteredSongs, "Top Picks") }
                         ) {
-                            AsyncImage(
-                                model = song.albumArtUri,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize().blur(30.dp).alpha(0.58f)
-                            )
                             AsyncImage(
                                 model = song.albumArtUri,
                                 contentDescription = song.album,
@@ -811,7 +892,7 @@ fun HomeScreen(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
             }
-            items(recents, key = { it.id }) { song ->
+            items(recents, key = { "recent-${it.id}" }, contentType = { "song-row" }) { song ->
                 Box(modifier = Modifier.padding(horizontal = 20.dp)) {
                     TrackListRow(
                         song = song,
@@ -839,8 +920,8 @@ fun HomeScreen(
                     contentPadding = PaddingValues(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    items(artists) { (artistName, tracks) ->
-                        val palette = artistPalettes[kotlin.math.abs(artistName.hashCode()) % artistPalettes.size]
+                    items(artists, key = { it.key }, contentType = { "artist-card" }) { (artistName, tracks) ->
+                        val palette = artistPalettes[Math.floorMod(artistName.hashCode(), artistPalettes.size)]
                         ArtistCard(
                             artistName = artistName,
                             trackCount = tracks.size,
@@ -871,7 +952,7 @@ fun HomeScreen(
                     contentPadding = PaddingValues(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    items(albums, key = { it.id }) { sample ->
+                    items(albums, key = { it.id }, contentType = { "album-card" }) { sample ->
                         val albumTracks = songs.filter { it.album == sample.album }
                         Column(
                             modifier = Modifier
@@ -921,7 +1002,7 @@ fun HomeScreen(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
             }
-            items(songs.drop(6).take(12), key = { it.id }) { song ->
+            items(songs.drop(6).take(12), key = { "listen-again-${it.id}" }) { song ->
                 Box(modifier = Modifier.padding(horizontal = 20.dp)) {
                     TrackListRow(
                         song = song,
@@ -970,6 +1051,7 @@ fun LibraryScreen(
     var addSongsTargetPlaylist by remember { mutableStateOf<UserPlaylist?>(null) }
     var showPlaylistOriginMenu by remember { mutableStateOf(false) }
 
+    val songsById = remember(songs) { songs.associateBy { it.id } }
     val albumsMap = remember(songs) { songs.groupBy { it.album } }
     val artistsMap = remember(songs) { songs.groupBy { it.artist } }
     val foldersMap = remember(songs) { songs.groupBy { it.folderName } }
@@ -1003,14 +1085,16 @@ fun LibraryScreen(
                             Icon(Icons.Rounded.ArrowBackIosNew, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp))
                         }
                     }
-                    Text(
-                        text = openPlaylist?.name ?: filterTitle ?: section.title,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (openPlaylist == null) {
+                        Text(
+                            text = filterTitle ?: section.title,
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
                 // Three-dot Origin popup menu inside an opened playlist
@@ -1021,7 +1105,7 @@ fun LibraryScreen(
                                 .size(38.dp)
                                 .clip(CircleShape)
                                 .background(SurfaceElevated)
-                                .border(1.dp, GlassStroke, CircleShape)
+                                .border(1.dp, Color(0xFF2A2A30), CircleShape)
                                 .clickable { showPlaylistOriginMenu = true },
                             contentAlignment = Alignment.Center
                         ) {
@@ -1030,14 +1114,11 @@ fun LibraryScreen(
                         DropdownMenu(
                             expanded = showPlaylistOriginMenu,
                             onDismissRequest = { showPlaylistOriginMenu = false },
-                            modifier = Modifier.background(Color(0xF51A1A20))
+                            modifier = Modifier
+                                .width(248.dp)
+                                .background(Color(0xFF1A1A20), RoundedCornerShape(24.dp))
+                                .clip(RoundedCornerShape(24.dp))
                         ) {
-                            DropdownMenuItem(
-                                text = { Text("ORIGIN MENU", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp) },
-                                onClick = {},
-                                enabled = false
-                            )
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
                             DropdownMenuItem(
                                 leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, tint = Color.White) },
                                 text = { Text("Edit playlist name", color = Color.White) },
@@ -1079,7 +1160,7 @@ fun LibraryScreen(
                             .size(38.dp)
                             .clip(CircleShape)
                             .background(SurfaceElevated)
-                            .border(1.dp, GlassStroke, CircleShape)
+                            .border(1.dp, Color(0xFF2A2A30), CircleShape)
                             .clickable(onClick = onOpenSettings),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1092,62 +1173,86 @@ fun LibraryScreen(
 
         // Opened Playlist detail view
         if (openPlaylist != null) {
-            val plSongs = openPlaylist.songIds.mapNotNull { id -> songs.find { it.id == id } }
+            val plSongs = openPlaylist.songIds.mapNotNull(songsById::get)
             item {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 24.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(92.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(Brush.linearGradient(listOf(Color(0xFF43A047), Color(0xFF1B5E20))))
-                            .border(1.dp, GlassStroke, RoundedCornerShape(18.dp))
+                            .fillMaxWidth(0.92f)
+                            .aspectRatio(1f)
+                            .heightIn(max = 360.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(Brush.linearGradient(listOf(Color(0xFF7546B8), Color(0xFFDA4B9D))))
                             .clickable { onPickPlaylistCover(openPlaylist.id) },
                         contentAlignment = Alignment.Center
                     ) {
                         if (!openPlaylist.coverUri.isNullOrBlank()) {
                             AsyncImage(
                                 model = Uri.parse(openPlaylist.coverUri),
-                                contentDescription = openPlaylist.name,
+                                contentDescription = "Change cover for ${openPlaylist.name}",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else {
-                            Icon(Icons.Rounded.QueueMusic, contentDescription = null, tint = Color.White, modifier = Modifier.size(40.dp))
+                            Icon(Icons.Rounded.QueueMusic, contentDescription = null, tint = Color.White, modifier = Modifier.size(76.dp))
+                        }
+                        Box(
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).size(36.dp)
+                                .clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Edit, contentDescription = "Change playlist cover", tint = Color.White, modifier = Modifier.size(18.dp))
                         }
                     }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(openPlaylist.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text("${plSongs.size} songs • Origin Playlist", color = TextMuted, fontSize = 13.sp)
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = { if (plSongs.isNotEmpty()) onPlay(plSongs.first(), plSongs, openPlaylist.name) },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color.White),
-                                shape = RoundedCornerShape(20.dp),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                                modifier = Modifier.height(34.dp)
-                            ) {
-                                Text("Play", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                            OutlinedButton(
-                                onClick = { addSongsTargetPlaylist = openPlaylist },
-                                shape = RoundedCornerShape(20.dp),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                                modifier = Modifier.height(34.dp)
-                            ) {
-                                Text("+ Add", color = Color.White, fontSize = 13.sp)
-                            }
+                    Spacer(modifier = Modifier.height(22.dp))
+                    Text(openPlaylist.name, color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text("Playlist", color = TextMuted, fontSize = 17.sp)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("Playlist · ${plSongs.size} Tracks", color = TextMuted, fontSize = 13.sp)
+                    Spacer(modifier = Modifier.height(22.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        IconButton(
+                            onClick = {
+                                if (plSongs.isNotEmpty()) {
+                                    val shuffled = plSongs.shuffled()
+                                    onPlay(shuffled.first(), shuffled, openPlaylist.name)
+                                }
+                            },
+                            modifier = Modifier.size(54.dp).clip(CircleShape).background(SurfaceElevated)
+                        ) {
+                            Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle playlist", tint = Color.White)
+                        }
+                        Button(
+                            onClick = { if (plSongs.isNotEmpty()) onPlay(plSongs.first(), plSongs, openPlaylist.name) },
+                            enabled = plSongs.isNotEmpty(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, disabledContainerColor = Color.White.copy(alpha = 0.35f)),
+                            shape = RoundedCornerShape(32.dp),
+                            contentPadding = PaddingValues(vertical = 14.dp),
+                            modifier = Modifier.weight(1f).height(56.dp)
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.Black, modifier = Modifier.size(24.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text("Play", color = Color.Black, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        IconButton(
+                            onClick = { addSongsTargetPlaylist = openPlaylist },
+                            modifier = Modifier.size(54.dp).clip(CircleShape).background(SurfaceElevated)
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = "Add songs", tint = Color.White)
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(22.dp))
             }
 
             if (plSongs.isEmpty()) {
@@ -1159,7 +1264,7 @@ fun LibraryScreen(
                     )
                 }
             } else {
-                items(plSongs) { song ->
+                items(plSongs, key = { it.id }) { song ->
                     Box(modifier = Modifier.padding(horizontal = 20.dp)) {
                         TrackListRow(
                             song = song,
@@ -1201,7 +1306,7 @@ fun LibraryScreen(
                                                 listOf(Color(0xFF1F3647), Color(0xFF121820), Color(0xFF0E1014))
                                             )
                                         )
-                                        .border(1.dp, GlassStroke, RoundedCornerShape(24.dp))
+                                        .border(1.dp, Color(0xFF2A2A30), RoundedCornerShape(24.dp))
                                         .padding(20.dp)
                                 ) {
                                     WaveLogoMark(
@@ -1250,7 +1355,7 @@ fun LibraryScreen(
                                                 listOf(Color(0xFF33213D), Color(0xFF17131C), Color(0xFF0E0E12))
                                             )
                                         )
-                                        .border(1.dp, GlassStroke, RoundedCornerShape(24.dp))
+                                        .border(1.dp, Color(0xFF2A2A30), RoundedCornerShape(24.dp))
                                         .padding(20.dp)
                                 ) {
                                     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
@@ -1467,12 +1572,7 @@ fun LibraryScreen(
         AlertDialog(
             onDismissRequest = { actionTargetPlaylist = null },
             containerColor = Color(0xF51A1A20),
-            title = {
-                Column {
-                    Text(target.name, color = Color.White, fontWeight = FontWeight.Bold)
-                    Text("ORIGIN PLAYLIST OPTIONS", color = TextMuted, fontSize = 10.sp, letterSpacing = 1.sp)
-                }
-            },
+            title = { Text(target.name, color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     PlaylistMenuRow(Icons.Rounded.Edit, "Edit playlist name") {
@@ -1560,7 +1660,7 @@ fun LibraryScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .originGlass(RoundedCornerShape(14.dp))
+                                    .surfacePanel(RoundedCornerShape(14.dp))
                                     .clickable {
                                         selectedIds = if (checked) selectedIds - s.id else selectedIds + s.id
                                     }
@@ -1688,14 +1788,7 @@ fun SongsScreen(
     onPlay: (Song) -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    var query by remember { mutableStateOf("") }
-    val visibleSongs = remember(songs, query) {
-        if (query.isBlank()) songs else songs.filter {
-            it.title.contains(query, ignoreCase = true) ||
-                it.artist.contains(query, ignoreCase = true) ||
-                it.album.contains(query, ignoreCase = true)
-        }
-    }
+    val visibleSongs = songs
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().statusBarsPadding(),
@@ -1715,30 +1808,7 @@ fun SongsScreen(
                     Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = Color.White)
                 }
             }
-            Spacer(Modifier.height(18.dp))
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                placeholder = { Text("Find a song, artist or album", color = TextMuted) },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = TextMuted) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = TextMuted)
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = SurfaceCard,
-                    unfocusedContainerColor = SurfaceCard,
-                    focusedBorderColor = Color.White.copy(alpha = 0.24f),
-                    unfocusedBorderColor = Color.White.copy(alpha = 0.06f),
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White
-                )
-            )
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(22.dp))
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -1758,7 +1828,7 @@ fun SongsScreen(
                 )
             }
         } else {
-            items(visibleSongs, key = { it.id }) { song ->
+            items(visibleSongs, key = { it.id }, contentType = { "song-row" }) { song ->
                 Box(Modifier.padding(horizontal = 20.dp)) {
                     TrackListRow(
                         song = song,
@@ -1831,8 +1901,8 @@ fun SearchScreen(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = SurfaceElevated,
                     unfocusedContainerColor = SurfaceCard,
-                    focusedBorderColor = GlassStroke,
-                    unfocusedBorderColor = GlassStroke,
+                    focusedBorderColor = Color(0xFF2A2A30),
+                    unfocusedBorderColor = Color(0xFF2A2A30),
                     focusedTextColor = Color.White,
                     unfocusedTextColor = Color.White
                 ),
@@ -1843,7 +1913,7 @@ fun SearchScreen(
                     .size(44.dp)
                     .clip(CircleShape)
                     .background(SurfaceCard)
-                    .border(1.dp, GlassStroke, CircleShape)
+                    .border(1.dp, Color(0xFF2A2A30), CircleShape)
                     .clickable(onClick = onOpenSettings),
                 contentAlignment = Alignment.Center
             ) {
@@ -1860,7 +1930,7 @@ fun SearchScreen(
                     modifier = Modifier
                         .clip(RoundedCornerShape(20.dp))
                         .background(if (selected) Color.White else SurfaceCard)
-                        .border(1.dp, if (selected) Color.White else GlassStroke, RoundedCornerShape(20.dp))
+                        .border(1.dp, if (selected) Color.White else Color(0xFF2A2A30), RoundedCornerShape(20.dp))
                         .clickable { selectedScope = scope }
                         .padding(horizontal = 16.dp, vertical = 7.dp)
                 ) {
@@ -1906,7 +1976,7 @@ fun SearchScreen(
         }
 
         LazyColumn(contentPadding = PaddingValues(bottom = bottomPad)) {
-            items(filtered, key = { it.id }) { song ->
+            items(filtered, key = { it.id }, contentType = { "song-row" }) { song ->
                 TrackListRow(
                     song = song,
                     isCurrent = currentSong?.id == song.id,
@@ -1928,6 +1998,7 @@ fun SettingsScreen(
     onPickLyricsFolder: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onRescan: () -> Unit,
+    onRequestNotificationPermission: () -> Unit,
     onBack: () -> Unit
 ) {
     var search by remember { mutableStateOf("") }
@@ -1952,7 +2023,7 @@ fun SettingsScreen(
                 .size(40.dp)
                 .clip(CircleShape)
                 .background(SurfaceCard)
-                .border(1.dp, GlassStroke, CircleShape)
+                .border(1.dp, Color(0xFF2A2A30), CircleShape)
         ) {
             Icon(Icons.Rounded.ArrowBackIosNew, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(18.dp))
         }
@@ -1971,7 +2042,7 @@ fun SettingsScreen(
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = SurfaceElevated,
                 unfocusedContainerColor = SurfaceCard,
-                focusedBorderColor = GlassStroke,
+                focusedBorderColor = Color(0xFF2A2A30),
                 unfocusedBorderColor = Color.Transparent,
                 focusedTextColor = Color.White,
                 unfocusedTextColor = Color.White
@@ -1985,8 +2056,17 @@ fun SettingsScreen(
             item {
                 Text("AUDIO & CROSSFADE", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
                 Spacer(modifier = Modifier.height(8.dp))
-                Surface(shape = RoundedCornerShape(20.dp), color = SurfaceCard, modifier = Modifier.fillMaxWidth().border(1.dp, GlassStroke, RoundedCornerShape(20.dp))) {
+                Surface(shape = RoundedCornerShape(20.dp), color = SurfaceCard, modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFF2A2A30), RoundedCornerShape(20.dp))) {
                     Column {
+                        SettingsSwitchRow(
+                            icon = Icons.Rounded.Speed,
+                            title = "Prefer 120 Hz",
+                            subtitle = if (settings.force120Hz) "Requests 120 Hz when your display supports it" else "Use a higher refresh rate when available",
+                            checked = settings.force120Hz
+                        ) { onUpdateSettings(settings.copy(force120Hz = it)) }
+
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
+
                         SettingsSwitchRow(
                             icon = Icons.Rounded.GraphicEq,
                             title = "Crossfade",
@@ -2066,7 +2146,7 @@ fun SettingsScreen(
             item {
                 Text("LOCAL MUSIC & FOLDERS", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
                 Spacer(modifier = Modifier.height(8.dp))
-                Surface(shape = RoundedCornerShape(20.dp), color = SurfaceCard, modifier = Modifier.fillMaxWidth().border(1.dp, GlassStroke, RoundedCornerShape(20.dp))) {
+                Surface(shape = RoundedCornerShape(20.dp), color = SurfaceCard, modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFF2A2A30), RoundedCornerShape(20.dp))) {
                     Column {
                         Row(
                             modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenFolderManager).padding(16.dp),
@@ -2173,7 +2253,7 @@ fun SettingsScreen(
             item {
                 Text("PLAYBACK & DISPLAY", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
                 Spacer(modifier = Modifier.height(8.dp))
-                Surface(shape = RoundedCornerShape(20.dp), color = SurfaceCard, modifier = Modifier.fillMaxWidth().border(1.dp, GlassStroke, RoundedCornerShape(20.dp))) {
+                Surface(shape = RoundedCornerShape(20.dp), color = SurfaceCard, modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFF2A2A30), RoundedCornerShape(20.dp))) {
                     Column {
                         SettingsSwitchRow(
                             icon = Icons.Rounded.Lyrics,
@@ -2184,41 +2264,24 @@ fun SettingsScreen(
 
                         HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
 
-                        SettingsSwitchRow(
-                            icon = Icons.Rounded.BlurOn,
-                            title = "High blur atmospheric backdrop",
-                            subtitle = "Deeper album art blur on Now Playing",
-                            checked = settings.highBlurBackdrop
-                        ) { onUpdateSettings(settings.copy(highBlurBackdrop = it)) }
-
-                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
-
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
-                                    val nextStyle = (settings.playerBackgroundStyle + 1) % 4
-                                    onUpdateSettings(settings.copy(playerBackgroundStyle = nextStyle))
-                                }
+                                .clickable(onClick = onRequestNotificationPermission)
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Rounded.Palette, contentDescription = null, tint = Color.White)
+                            Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = Color.White)
                             Spacer(modifier = Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Now Playing background", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                Text("Notification permission", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                                 Text(
-                                    listOf("Album blur", "Aurora flow", "Artwork glow", "Midnight")[settings.playerBackgroundStyle.coerceIn(0, 3)],
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) "Allow playback notifications" else "Managed by Android on this version",
                                     color = TextMuted,
                                     fontSize = 12.sp
                                 )
                             }
-                            TextButton(onClick = {
-                                val nextStyle = (settings.playerBackgroundStyle + 1) % 4
-                                onUpdateSettings(settings.copy(playerBackgroundStyle = nextStyle))
-                            }) {
-                                Text("Change", color = Color.White, fontWeight = FontWeight.Bold)
-                            }
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = TextMuted)
                         }
 
                         HorizontalDivider(color = Color.White.copy(alpha = 0.06f), modifier = Modifier.padding(start = 52.dp))
@@ -2281,7 +2344,7 @@ fun FolderManagerScreen(
                 .size(40.dp)
                 .clip(CircleShape)
                 .background(SurfaceCard)
-                .border(1.dp, GlassStroke, CircleShape)
+                .border(1.dp, Color(0xFF2A2A30), CircleShape)
         ) {
             Icon(Icons.Rounded.ArrowBackIosNew, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(18.dp))
         }
@@ -2310,7 +2373,7 @@ fun FolderManagerScreen(
                         .weight(1f)
                         .clip(RoundedCornerShape(16.dp))
                         .background(if (selected) Color.White else SurfaceCard)
-                        .border(1.dp, if (selected) Color.White else GlassStroke, RoundedCornerShape(16.dp))
+                        .border(1.dp, if (selected) Color.White else Color(0xFF2A2A30), RoundedCornerShape(16.dp))
                         .clickable { onUpdateSettings(settings.copy(folderFilterMode = mode)) }
                         .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center
@@ -2336,7 +2399,7 @@ fun FolderManagerScreen(
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = SurfaceCard,
-                    modifier = Modifier.fillMaxWidth().border(1.dp, GlassStroke, RoundedCornerShape(18.dp))
+                    modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFF2A2A30), RoundedCornerShape(18.dp))
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),

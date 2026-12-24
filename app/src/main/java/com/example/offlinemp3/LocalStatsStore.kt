@@ -164,7 +164,6 @@ class LocalStatsStore(context: Context) {
         }
         return AppSettings(
             showLyricsPreview = prefs.getBoolean("show_lyrics_preview", true),
-            highBlurBackdrop = prefs.getBoolean("high_blur_backdrop", true),
             minDurationSeconds = prefs.getInt("min_duration_sec", 10),
             autoPlayQueue = prefs.getBoolean("autoplay_queue", true),
             folderFilterMode = mode,
@@ -179,14 +178,13 @@ class LocalStatsStore(context: Context) {
             resumeOnHeadsetConnect = prefs.getBoolean("resume_on_headset_connect", false),
             showAlbumArtOnHome = prefs.getBoolean("show_album_art_on_home", true),
             sortOrder = sortOrder,
-            playerBackgroundStyle = prefs.getInt("player_background_style", 0).coerceIn(0, 3),
+            force120Hz = prefs.getBoolean("force_120hz", false),
         )
     }
 
     fun saveSettings(settings: AppSettings) {
         prefs.edit()
             .putBoolean("show_lyrics_preview", settings.showLyricsPreview)
-            .putBoolean("high_blur_backdrop", settings.highBlurBackdrop)
             .putInt("min_duration_sec", settings.minDurationSeconds)
             .putBoolean("autoplay_queue", settings.autoPlayQueue)
             .putString("folder_filter_mode", settings.folderFilterMode.name)
@@ -201,7 +199,7 @@ class LocalStatsStore(context: Context) {
             .putBoolean("resume_on_headset_connect", settings.resumeOnHeadsetConnect)
             .putBoolean("show_album_art_on_home", settings.showAlbumArtOnHome)
             .putString("song_sort_order", settings.sortOrder.name)
-            .putInt("player_background_style", settings.playerBackgroundStyle.coerceIn(0, 3))
+            .putBoolean("force_120hz", settings.force120Hz)
             .apply()
     }
 }

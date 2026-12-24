@@ -28,6 +28,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,30 +38,15 @@ import coil.compose.AsyncImage
 val BgPureBlack = Color(0xFF000000)
 val SurfaceCard = Color(0xFF141418)
 val SurfaceElevated = Color(0xFF1E1E24)
-val GlassFill = Color(0xD91A1A20)
-val GlassStroke = Color(0x1FFFFFFF)
 val TextPrimary = Color(0xFFFFFFFF)
 val TextMuted = Color(0xFF9A9AA3)
 val AccentWhite = Color(0xFFFFFFFF)
+
+val OutfitFontFamily = FontFamily(Font(R.font.outfit, FontWeight.Normal))
 val AccentRose = Color(0xFFFA2D48)
 
-/** Lightweight glass treatment: layered tint, soft top sheen and a restrained rim. */
-@Composable
-fun Modifier.originGlass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(20.dp)): Modifier {
-    return this
-        .clip(shape)
-        .background(
-            Brush.linearGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.15f),
-                    Color(0xFF8E9AB8).copy(alpha = 0.055f),
-                    Color.White.copy(alpha = 0.025f)
-                )
-            )
-        )
-        .border(1.dp, Brush.linearGradient(
-            listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.09f), Color.White.copy(alpha = 0.24f))
-        ), shape)
+fun Modifier.surfacePanel(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(20.dp)): Modifier {
+    return this.clip(shape).background(SurfaceCard)
 }
 
 @Composable
@@ -170,80 +157,88 @@ fun TrackListRow(
     onClick: () -> Unit,
     onMoreClick: (() -> Unit)? = null
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .originGlass(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
             modifier = Modifier
-                .size(54.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(SurfaceElevated)
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            AsyncImage(
-                model = song.albumArtUri,
-                contentDescription = song.album,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            if (isCurrent) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.45f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.Pause,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp)
-                    )
+            Box(
+                modifier = Modifier
+                    .size(80.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SurfaceElevated)
+            ) {
+                AsyncImage(
+                    model = song.albumArtUri,
+                    contentDescription = song.album,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                if (isCurrent) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.45f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.Pause,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(14.dp))
 
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = song.title,
-                color = if (isCurrent) AccentRose else TextPrimary,
-                fontSize = 15.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = song.artist,
-                color = TextMuted,
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        if (onMoreClick != null) {
-            IconButton(onClick = onMoreClick) {
-                Icon(
-                    Icons.Rounded.MoreVert,
-                    contentDescription = "Options",
-                    tint = TextMuted,
-                    modifier = Modifier.size(20.dp)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = song.title,
+                    color = if (isCurrent) AccentRose else TextPrimary,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = song.artist,
+                    color = TextMuted,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-        } else {
+
+            Spacer(modifier = Modifier.width(10.dp))
             Text(
                 text = formatTime(song.durationMs),
                 color = TextMuted,
-                fontSize = 12.sp
+                fontSize = 14.sp
             )
+            if (onMoreClick != null) {
+                IconButton(onClick = onMoreClick) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = "Remove from playlist",
+                        tint = TextMuted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            } else {
+                Spacer(modifier = Modifier.width(8.dp))
+            }
         }
+        HorizontalDivider(
+            color = Color.White.copy(alpha = 0.12f),
+            thickness = 0.7.dp,
+            modifier = Modifier.padding(start = 94.dp)
+        )
     }
 }
 
@@ -262,8 +257,8 @@ fun FloatingMiniPlayer(
         modifier = Modifier
             .fillMaxWidth()
             .height(60.dp)
-            .originGlass(RoundedCornerShape(22.dp))
-            .border(1.dp, GlassStroke, RoundedCornerShape(22.dp))
+            .surfacePanel(RoundedCornerShape(22.dp))
+            .border(1.dp, Color(0xFF2A2A30), RoundedCornerShape(22.dp))
             .clickable(onClick = onOpenFull)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -337,7 +332,7 @@ fun FloatingMiniPlayer(
 }
 
 @Composable
-fun LiquidGlassBottomDock(
+fun AppBottomDock(
     activeTab: AppTab,
     onSelect: (AppTab) -> Unit
 ) {
@@ -348,12 +343,12 @@ fun LiquidGlassBottomDock(
     ) {
         Surface(
             shape = RoundedCornerShape(32.dp),
-            color = GlassFill,
+            color = SurfaceCard,
             modifier = Modifier
                 .weight(1f)
                 .height(60.dp)
-                .originGlass(RoundedCornerShape(32.dp))
-                .border(1.dp, GlassStroke, RoundedCornerShape(32.dp))
+                .surfacePanel(RoundedCornerShape(32.dp))
+                .border(1.dp, Color(0xFF2A2A30), RoundedCornerShape(32.dp))
         ) {
             Row(
                 modifier = Modifier
@@ -417,7 +412,7 @@ fun LiquidGlassBottomDock(
 
         val searchSelected = activeTab == AppTab.SEARCH
         val searchBg by animateColorAsState(
-            targetValue = if (searchSelected) Color.White.copy(alpha = 0.22f) else GlassFill,
+            targetValue = if (searchSelected) Color.White.copy(alpha = 0.22f) else SurfaceCard,
             label = "searchBg"
         )
         Surface(
@@ -425,7 +420,7 @@ fun LiquidGlassBottomDock(
             color = searchBg,
             modifier = Modifier
                 .size(60.dp)
-                .border(1.dp, GlassStroke, CircleShape)
+                .border(1.dp, Color(0xFF2A2A30), CircleShape)
                 .clickable { onSelect(AppTab.SEARCH) }
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -462,7 +457,7 @@ fun ArtistCard(
             .size(164.dp)
             .clip(RoundedCornerShape(22.dp))
             .background(Brush.linearGradient(listOf(startColor, endColor)))
-            .border(1.dp, GlassStroke, RoundedCornerShape(22.dp))
+            .border(1.dp, Color(0xFF2A2A30), RoundedCornerShape(22.dp))
             .clickable(onClick = onClick)
     ) {
         if (artworkUri != null) {
