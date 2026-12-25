@@ -416,7 +416,13 @@ fun OfflineMusicApp() {
         }
     }
 
-    val appBackdrop = rememberLayerBackdrop()
+    val appBackdrop = rememberLayerBackdrop(
+        onDraw = {
+            // Keep the sampled layer opaque so page text cannot show through the glass unblurred.
+            drawRect(BgPureBlack)
+            drawContent()
+        }
+    )
     CompositionLocalProvider(LocalOriginBackdrop provides appBackdrop) {
     Box(
         modifier = Modifier
@@ -425,9 +431,9 @@ fun OfflineMusicApp() {
     ) {
         Box(
             modifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                Modifier.fillMaxSize().background(BgPureBlack).layerBackdrop(appBackdrop)
+                Modifier.fillMaxSize().layerBackdrop(appBackdrop)
             } else {
-                Modifier.fillMaxSize().background(BgPureBlack)
+                Modifier.fillMaxSize()
             }
         ) {
         AnimatedContent(
