@@ -45,6 +45,7 @@ fun Modifier.originLiquidGlass(shape: CornerBasedShape): Modifier {
 
     val backdrop = LocalOriginBackdrop.current
     val density = LocalDensity.current
+    // Downsample the captured page before shader work to keep the lens affordable on mid-range phones.
     val resolutionScale = 0.33f
     val blurRadius = with(density) { 8.dp.toPx() } * resolutionScale
     val lensDepth = with(density) { 24.dp.toPx() } * resolutionScale
