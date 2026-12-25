@@ -10,12 +10,12 @@ plugins {
 
 android {
     namespace = "com.example.offlinemp3"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.example.offlinemp3"
+        applicationId = "com.origin.music"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 4
         versionName = "4.0"
     }
