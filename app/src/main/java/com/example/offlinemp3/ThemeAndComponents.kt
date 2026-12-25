@@ -253,12 +253,11 @@ fun FloatingMiniPlayer(
 ) {
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = Color(0xE81C1C22),
+        color = Color.Transparent,
         modifier = Modifier
             .fillMaxWidth()
             .height(60.dp)
-            .surfacePanel(RoundedCornerShape(22.dp))
-            .border(1.dp, Color(0xFF2A2A30), RoundedCornerShape(22.dp))
+            .originLiquidGlass(RoundedCornerShape(22.dp))
             .clickable(onClick = onOpenFull)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -343,12 +342,11 @@ fun AppBottomDock(
     ) {
         Surface(
             shape = RoundedCornerShape(32.dp),
-            color = SurfaceCard,
+            color = Color.Transparent,
             modifier = Modifier
                 .weight(1f)
                 .height(60.dp)
-                .surfacePanel(RoundedCornerShape(32.dp))
-                .border(1.dp, Color(0xFF2A2A30), RoundedCornerShape(32.dp))
+                .originLiquidGlass(RoundedCornerShape(32.dp))
         ) {
             Row(
                 modifier = Modifier
