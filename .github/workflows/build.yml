@@ -2,7 +2,7 @@ name: Build Release APK and AAB
 
 on:
   pull_request:
-    branches: [ main ]
+    branches: [ main, play-store-prep/aab-workflow ]
   push:
     branches: [ main, master ]
   workflow_dispatch:
