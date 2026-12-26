@@ -30,6 +30,13 @@ fun BackdropEffectScope.lens(
     if (!isRuntimeShaderSupported()) return
     if (refractionHeight <= 0f || refractionAmount <= 0f) return
 
+    // Backdrop calls effects once when its modifier node attaches, before the
+    // first draw has supplied measured dimensions. Defer shader setup until
+    // DrawBackdropNode.update() provides a valid size; that update invokes
+    // updateEffects() again on the first measured draw.
+    if (!size.width.isFinite() || !size.height.isFinite()) return
+    if (size.width <= 0f || size.height <= 0f) return
+
     if (padding > 0f) {
         padding = (padding - refractionHeight).fastCoerceAtLeast(0f)
     }
