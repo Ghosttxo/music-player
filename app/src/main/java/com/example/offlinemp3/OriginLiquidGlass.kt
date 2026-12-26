@@ -17,8 +17,6 @@ import com.music.bitchord.ui.components.backdrop.drawBackdrop
 import com.music.bitchord.ui.components.backdrop.effects.blur
 import com.music.bitchord.ui.components.backdrop.effects.colorControls
 import com.music.bitchord.ui.components.backdrop.effects.lens
-import com.music.bitchord.ui.components.backdrop.highlight.Highlight
-import com.music.bitchord.ui.components.backdrop.shadow.Shadow
 
 /**
  * ORIGIN's page-only backdrop. The navigation and mini-player surfaces sit
@@ -61,12 +59,14 @@ fun Modifier.originLiquidGlass(shape: CornerBasedShape): Modifier {
                     refractionHeight = lensDepth,
                     refractionAmount = lensDepth * 0.78f,
                     depthEffect = true,
-                    chromaticAberration = true
+                    chromaticAberration = false
                 )
             }
         },
-        highlight = { Highlight.Default },
-        shadow = { Shadow.Default },
+        // Keep startup compatible with devices whose GPU drivers reject the optional
+        // highlight/dispersion shader paths. The core refractive lens remains enabled.
+        highlight = null,
+        shadow = null,
         onDrawSurface = {
             drawRect(Color(0x66171720))
         },
