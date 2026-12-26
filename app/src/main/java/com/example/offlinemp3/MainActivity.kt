@@ -64,8 +64,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.music.bitchord.ui.components.backdrop.backdrops.layerBackdrop
-import com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop
 
 private fun outfitTypography(): Typography {
     val base = Typography()
@@ -416,25 +414,11 @@ fun OfflineMusicApp() {
         }
     }
 
-    val appBackdrop = rememberLayerBackdrop(
-        onDraw = {
-            drawRect(BgPureBlack)
-            drawContent()
-        }
-    )
-    CompositionLocalProvider(LocalOriginBackdrop provides appBackdrop) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(BgPureBlack)
-        ) {
-            Box(
-                modifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    Modifier.fillMaxSize().layerBackdrop(appBackdrop)
-                } else {
-                    Modifier.fillMaxSize()
-                }
-            ) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BgPureBlack)
+    ) {
         AnimatedContent(
             targetState = activeTab,
             transitionSpec = {
@@ -670,8 +654,6 @@ fun OfflineMusicApp() {
                 )
             }
         }
-        }
-    }
     }
 }
 
