@@ -36,12 +36,11 @@ import com.music.bitchord.ui.components.backdrop.backdrops.layerBackdrop
 import com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.music.bitchord.ui.components.backdrop.drawBackdrop
 import com.music.bitchord.ui.components.backdrop.effects.blur
-import com.music.bitchord.ui.components.backdrop.effects.lens
 
 /**
  * Isolated rendering sandbox. This Activity is exposed as a second launcher
  * entry so Backdrop can be tested without touching MainActivity or app startup.
- * Stage 2 tests low-strength rounded-rectangle refraction in this Activity only.
+ * Stage 1 intentionally tests capture + blur only; no runtime lens shader.
  */
 class GlassLabActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -182,17 +181,7 @@ private fun GlassLabScreen() {
             Modifier.drawBackdrop(
                 backdrop = backdrop,
                 shape = { cardShape },
-                effects = {
-                    blur(blurRadius)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        lens(
-                            refractionHeight = with(this) { 22.dp.toPx() },
-                            refractionAmount = with(this) { 11.dp.toPx() },
-                            depthEffect = false,
-                            chromaticAberration = false
-                        )
-                    }
-                },
+                effects = { blur(blurRadius) },
                 highlight = null,
                 shadow = null,
                 onDrawSurface = { drawRect(Color.White.copy(alpha = 0.105f)) },
@@ -214,7 +203,7 @@ private fun GlassLabScreen() {
                 .padding(24.dp)
         ) {
             Text(
-                "STAGE 02",
+                "STAGE 01",
                 color = Color.White.copy(alpha = 0.64f),
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
@@ -222,14 +211,14 @@ private fun GlassLabScreen() {
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                "Refractive glass",
+                "Frosted glass",
                 color = Color.White,
                 fontSize = 25.sp,
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "This screen tests subtle lens refraction over the captured, blurred background. Look for gentle bending near the rounded edges. Color splitting remains disabled.",
+                "This screen tests background capture and blur only. The color shapes should remain visible through the surface, but appear softened.",
                 color = Color.White.copy(alpha = 0.82f),
                 fontSize = 14.sp,
                 lineHeight = 21.sp
@@ -237,7 +226,7 @@ private fun GlassLabScreen() {
             Spacer(Modifier.height(20.dp))
             Text(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    "BACKDROP • BLUR + LENS REFRACTION"
+                    "BACKDROP • BLUR ONLY"
                 } else {
                     "STATIC FALLBACK • ANDROID 8–11"
                 },
