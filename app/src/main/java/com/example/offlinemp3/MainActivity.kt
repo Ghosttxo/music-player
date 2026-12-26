@@ -654,6 +654,7 @@ fun OfflineMusicApp() {
                 )
             }
         }
+    }
 }
 
 @Composable
