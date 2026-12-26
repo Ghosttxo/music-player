@@ -64,6 +64,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.music.bitchord.ui.components.backdrop.backdrops.layerBackdrop
+import com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop
 
 private fun outfitTypography(): Typography {
     val base = Typography()
@@ -109,6 +111,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun OfflineMusicApp() {
     val context = LocalContext.current
+    // One shared capture of the page content, reused by the bottom dock.
+    val originBackdrop = rememberLayerBackdrop()
     val store = remember { LocalStatsStore(context) }
 
     val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -420,6 +424,7 @@ fun OfflineMusicApp() {
             .background(BgPureBlack)
     ) {
         AnimatedContent(
+            modifier = Modifier.fillMaxSize().layerBackdrop(originBackdrop),
             targetState = activeTab,
             transitionSpec = {
                 (fadeIn(tween(220)) + slideInHorizontally(initialOffsetX = { it / 18 }, animationSpec = spring(stiffness = Spring.StiffnessMediumLow))) togetherWith
@@ -534,6 +539,7 @@ fun OfflineMusicApp() {
 
                 AppBottomDock(
                     activeTab = activeTab,
+                    backdrop = originBackdrop,
                     onSelect = {
                         activeTab = it
                         if (it == AppTab.LIBRARY) {
