@@ -5,6 +5,11 @@ import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -69,6 +74,27 @@ private fun GlassLabScreen() {
     val blurRadius = with(LocalDensity.current) { 12.dp.toPx() }
     var cardMeasured by remember { mutableStateOf(false) }
     val lensFailureLogged = remember { AtomicBoolean(false) }
+    // Slow, reversible movement makes distortion visible without adding
+    // expensive particle effects or changing the glass shader itself.
+    val lightMotion = rememberInfiniteTransition(label = "glass-lab-light-motion")
+    val blueDrift by lightMotion.animateFloat(
+        initialValue = 0f,
+        targetValue = 170f,
+        animationSpec = infiniteRepeatable(tween(9000), RepeatMode.Reverse),
+        label = "blue-light-drift"
+    )
+    val violetDrift by lightMotion.animateFloat(
+        initialValue = 0f,
+        targetValue = -190f,
+        animationSpec = infiniteRepeatable(tween(11000), RepeatMode.Reverse),
+        label = "violet-light-drift"
+    )
+    val greenDrift by lightMotion.animateFloat(
+        initialValue = 0f,
+        targetValue = 145f,
+        animationSpec = infiniteRepeatable(tween(10000), RepeatMode.Reverse),
+        label = "green-light-drift"
+    )
 
     Box(
         modifier = Modifier
@@ -99,7 +125,7 @@ private fun GlassLabScreen() {
             Box(
                 Modifier
                     .align(Alignment.TopStart)
-                    .offset(x = (-48).dp, y = 95.dp)
+                    .offset(x = (-48).dp + blueDrift.dp, y = 95.dp + (blueDrift * 0.22f).dp)
                     .size(230.dp)
                     .background(
                         Brush.radialGradient(
@@ -111,7 +137,7 @@ private fun GlassLabScreen() {
             Box(
                 Modifier
                     .align(Alignment.CenterEnd)
-                    .offset(x = 78.dp, y = (-30).dp)
+                    .offset(x = 78.dp + violetDrift.dp, y = (-30).dp + (violetDrift * 0.18f).dp)
                     .size(270.dp)
                     .background(
                         Brush.radialGradient(
@@ -123,7 +149,7 @@ private fun GlassLabScreen() {
             Box(
                 Modifier
                     .align(Alignment.BottomStart)
-                    .offset(x = 20.dp, y = 65.dp)
+                    .offset(x = 20.dp + greenDrift.dp, y = 65.dp - (greenDrift * 0.25f).dp)
                     .size(240.dp)
                     .background(
                         Brush.radialGradient(
