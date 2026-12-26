@@ -1,0 +1,240 @@
+package com.example.offlinemp3
+
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.music.bitchord.ui.components.backdrop.backdrops.layerBackdrop
+import com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop
+import com.music.bitchord.ui.components.backdrop.drawBackdrop
+import com.music.bitchord.ui.components.backdrop.effects.blur
+
+/**
+ * Isolated rendering sandbox. This Activity is exposed as a second launcher
+ * entry so Backdrop can be tested without touching MainActivity or app startup.
+ * Stage 1 intentionally tests capture + blur only; no runtime lens shader.
+ */
+class GlassLabActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.rgb(8, 10, 18)
+        window.navigationBarColor = android.graphics.Color.rgb(8, 10, 18)
+        setContent {
+            MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) {
+                GlassLabScreen()
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassLabScreen() {
+    val backdrop = rememberLayerBackdrop()
+    val cardShape = RoundedCornerShape(30.dp)
+    val blurRadius = with(LocalDensity.current) { 18.dp.toPx() }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF080A12))
+    ) {
+        // Only this decorative background is recorded. The glass card is a
+        // sibling, so it cannot capture itself or the rest of the application.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(backdrop)
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                Color(0xFF17264A),
+                                Color(0xFF352052),
+                                Color(0xFF102E36),
+                                Color(0xFF080A12)
+                            )
+                        )
+                    )
+            )
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .offset(x = (-48).dp, y = 95.dp)
+                    .size(230.dp)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(Color(0xFF58C8FF), Color(0x0058C8FF))
+                        ),
+                        CircleShape
+                    )
+            )
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .offset(x = 78.dp, y = (-30).dp)
+                    .size(270.dp)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(Color(0xFFB66BFF), Color(0x00B66BFF))
+                        ),
+                        CircleShape
+                    )
+            )
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .offset(x = 20.dp, y = 65.dp)
+                    .size(240.dp)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(Color(0xFF48D9B0), Color(0x0048D9B0))
+                        ),
+                        CircleShape
+                    )
+            )
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 28.dp, top = 76.dp)
+            ) {
+                Text(
+                    "ORIGIN / LAB",
+                    color = Color.White.copy(alpha = 0.62f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 2.2.sp
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Light in layers.",
+                    color = Color.White,
+                    fontSize = 31.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    "A safe space to test real glass.",
+                    color = Color.White.copy(alpha = 0.66f),
+                    fontSize = 14.sp
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 46.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                listOf(
+                    Color(0xFF4F8BCE),
+                    Color(0xFFB36DCE),
+                    Color(0xFF4DAF9B)
+                ).forEach { color ->
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(76.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(color.copy(alpha = 0.95f), color.copy(alpha = 0.28f))
+                                )
+                            )
+                    )
+                }
+            }
+        }
+
+        val glassModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Modifier.drawBackdrop(
+                backdrop = backdrop,
+                shape = { cardShape },
+                effects = { blur(blurRadius) },
+                highlight = null,
+                shadow = null,
+                onDrawSurface = { drawRect(Color.White.copy(alpha = 0.105f)) },
+                backdropScale = 0.5f
+            )
+        } else {
+            Modifier
+                .clip(cardShape)
+                .background(Color(0xE817171D), cardShape)
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .then(glassModifier)
+                .border(1.dp, Color.White.copy(alpha = 0.38f), cardShape)
+                .padding(24.dp)
+        ) {
+            Text(
+                "STAGE 01",
+                color = Color.White.copy(alpha = 0.64f),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 2.sp
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Frosted glass",
+                color = Color.White,
+                fontSize = 25.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "This screen tests background capture and blur only. The color shapes should remain visible through the surface, but appear softened.",
+                color = Color.White.copy(alpha = 0.82f),
+                fontSize = 14.sp,
+                lineHeight = 21.sp
+            )
+            Spacer(Modifier.height(20.dp))
+            Text(
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    "BACKDROP • BLUR ONLY"
+                } else {
+                    "STATIC FALLBACK • ANDROID 8–11"
+                },
+                color = Color.White.copy(alpha = 0.58f),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.4.sp
+            )
+        }
+    }
+}
