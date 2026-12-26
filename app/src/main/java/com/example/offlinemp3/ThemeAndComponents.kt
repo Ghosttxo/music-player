@@ -1,5 +1,6 @@
 package com.example.offlinemp3
 
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -34,6 +35,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.music.bitchord.ui.components.backdrop.backdrops.LayerBackdrop
+import com.music.bitchord.ui.components.backdrop.drawBackdrop
+import com.music.bitchord.ui.components.backdrop.effects.blur
+import com.music.bitchord.ui.components.backdrop.effects.lens
 
 val BgPureBlack = Color(0xFF000000)
 val SurfaceCard = Color(0xFF141418)
@@ -331,8 +336,46 @@ fun FloatingMiniPlayer(
 }
 
 @Composable
+
+/**
+ * ORIGIN's shared Backdrop surface. The page is captured once and this
+ * component only samples that capture, avoiding a second full-screen draw.
+ * Android 13+ gets the tested refractive lens; Android 12 gets blur only;
+ * older versions retain a legible opaque fallback.
+ */
+fun Modifier.originLiquidGlass(
+    backdrop: LayerBackdrop,
+    shape: androidx.compose.foundation.shape.CornerBasedShape
+): Modifier {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        return clip(shape)
+            .background(Color(0xE817171D), shape)
+            .border(0.8.dp, Color.White.copy(alpha = 0.16f), shape)
+    }
+    return drawBackdrop(
+        backdrop = backdrop,
+        shape = { shape },
+        effects = {
+            blur(with(this) { 5.dp.toPx() })
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                lens(
+                    refractionHeight = with(this) { 20.dp.toPx() },
+                    refractionAmount = with(this) { 14.dp.toPx() },
+                    depthEffect = false,
+                    chromaticAberration = false
+                )
+            }
+        },
+        highlight = null,
+        shadow = null,
+        onDrawSurface = { drawRect(Color.White.copy(alpha = 0.075f)) },
+        backdropScale = 0.75f
+    ).border(0.8.dp, Color.White.copy(alpha = 0.24f), shape)
+}
+
 fun AppBottomDock(
     activeTab: AppTab,
+    backdrop: LayerBackdrop,
     onSelect: (AppTab) -> Unit
 ) {
     Row(
@@ -346,7 +389,7 @@ fun AppBottomDock(
             modifier = Modifier
                 .weight(1f)
                 .height(60.dp)
-                .originLiquidGlass(RoundedCornerShape(32.dp))
+                .originLiquidGlass(backdrop, RoundedCornerShape(32.dp))
         ) {
             Row(
                 modifier = Modifier
