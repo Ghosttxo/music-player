@@ -10,6 +10,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -37,9 +38,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -96,6 +99,12 @@ private fun GlassLabScreen() {
         animationSpec = infiniteRepeatable(tween(10000), RepeatMode.Reverse),
         label = "green-light-drift"
     )
+    val gridDrift by lightMotion.animateFloat(
+        initialValue = -24f,
+        targetValue = 24f,
+        animationSpec = infiniteRepeatable(tween(5000), RepeatMode.Reverse),
+        label = "grid-drift"
+    )
 
     Box(
         modifier = Modifier
@@ -123,6 +132,37 @@ private fun GlassLabScreen() {
                         )
                     )
             )
+            // High-contrast moving grid: unlike soft colour blobs, straight
+            // edges make lens displacement directly visible.
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { translationX = gridDrift.dp.toPx() }
+            ) {
+                val step = 34.dp.toPx()
+                val stroke = 2.dp.toPx()
+                var x = 0f
+                while (x <= size.width + step) {
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.72f),
+                        start = Offset(x, 0f),
+                        end = Offset(x, size.height),
+                        strokeWidth = stroke
+                    )
+                    x += step
+                }
+                var y = 0f
+                while (y <= size.height + step) {
+                    drawLine(
+                        color = Color(0xFF63E7FF).copy(alpha = 0.62f),
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = stroke
+                    )
+                    y += step
+                }
+            }
+
             Box(
                 Modifier
                     .align(Alignment.TopStart)
@@ -271,7 +311,7 @@ private fun GlassLabScreen() {
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "This diagnostic uses very light blur and deliberately strong lens refraction so bending should be unmistakable. If it still looks only blurry, the shader path is not producing visible refraction.",
+                "Watch the straight moving grid lines behind this panel. Frosted glass softens them; working refraction should visibly bend or shift them near the rounded edges.",
                 color = Color.White.copy(alpha = 0.82f),
                 fontSize = 14.sp,
                 lineHeight = 21.sp
@@ -279,7 +319,7 @@ private fun GlassLabScreen() {
             Spacer(Modifier.height(20.dp))
             Text(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    "LENS DIAGNOSTIC • STRONG REFRACTION"
+                    "LENS DIAGNOSTIC • MOVING GRID"
                 } else {
                     "STATIC FALLBACK • ANDROID 8–11"
                 },
