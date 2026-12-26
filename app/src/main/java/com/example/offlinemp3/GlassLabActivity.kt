@@ -71,7 +71,8 @@ class GlassLabActivity : ComponentActivity() {
 private fun GlassLabScreen() {
     val backdrop = rememberLayerBackdrop()
     val cardShape = RoundedCornerShape(30.dp)
-    val blurRadius = with(LocalDensity.current) { 12.dp.toPx() }
+    // Diagnostic pass: keep blur deliberately weak so refraction cannot be hidden.
+    val blurRadius = with(LocalDensity.current) { 2.dp.toPx() }
     var cardMeasured by remember { mutableStateOf(false) }
     val lensFailureLogged = remember { AtomicBoolean(false) }
     // Slow, reversible movement makes distortion visible without adding
@@ -221,8 +222,8 @@ private fun GlassLabScreen() {
                     if (cardMeasured && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         runCatching {
                             lens(
-                                refractionHeight = with(this) { 12.dp.toPx() },
-                                refractionAmount = with(this) { 6.dp.toPx() },
+                                refractionHeight = with(this) { 34.dp.toPx() },
+                                refractionAmount = with(this) { 30.dp.toPx() },
                                 depthEffect = false,
                                 chromaticAberration = false
                             )
@@ -270,7 +271,7 @@ private fun GlassLabScreen() {
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "This screen tests measured-size lens refraction. Look for gentle bending near the rounded edges. If shader setup fails, the frosted blur remains active.",
+                "This diagnostic uses very light blur and deliberately strong lens refraction so bending should be unmistakable. If it still looks only blurry, the shader path is not producing visible refraction.",
                 color = Color.White.copy(alpha = 0.82f),
                 fontSize = 14.sp,
                 lineHeight = 21.sp
@@ -278,7 +279,7 @@ private fun GlassLabScreen() {
             Spacer(Modifier.height(20.dp))
             Text(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    "BACKDROP • GUARDED LENS REFRACTION"
+                    "LENS DIAGNOSTIC • STRONG REFRACTION"
                 } else {
                     "STATIC FALLBACK • ANDROID 8–11"
                 },
