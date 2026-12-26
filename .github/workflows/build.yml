@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [ main, play-store-prep/aab-workflow, feature/liquid-glass-refractive ]
   push:
-    branches: [ main, master, feature/liquid-glass-refractive ]
+    branches: [ main, master, feature/liquid-glass-refractive, experiment/glass-lab-isolated ]
   workflow_dispatch:
 
 jobs:
