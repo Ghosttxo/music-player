@@ -2,6 +2,7 @@ package com.example.offlinemp3
 
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -16,13 +17,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import java.util.concurrent.atomic.AtomicBoolean
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,11 +42,12 @@ import com.music.bitchord.ui.components.backdrop.backdrops.layerBackdrop
 import com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.music.bitchord.ui.components.backdrop.drawBackdrop
 import com.music.bitchord.ui.components.backdrop.effects.blur
+import com.music.bitchord.ui.components.backdrop.effects.lens
 
 /**
  * Isolated rendering sandbox. This Activity is exposed as a second launcher
  * entry so Backdrop can be tested without touching MainActivity or app startup.
- * Stage 1 intentionally tests capture + blur only; no runtime lens shader.
+ * Stage 2 tests guarded lens refraction after the card has been measured.
  */
 class GlassLabActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,7 +66,9 @@ class GlassLabActivity : ComponentActivity() {
 private fun GlassLabScreen() {
     val backdrop = rememberLayerBackdrop()
     val cardShape = RoundedCornerShape(30.dp)
-    val blurRadius = with(LocalDensity.current) { 18.dp.toPx() }
+    val blurRadius = with(LocalDensity.current) { 12.dp.toPx() }
+    var cardMeasured by remember { mutableStateOf(false) }
+    val lensFailureLogged = remember { AtomicBoolean(false) }
 
     Box(
         modifier = Modifier
@@ -181,11 +190,27 @@ private fun GlassLabScreen() {
             Modifier.drawBackdrop(
                 backdrop = backdrop,
                 shape = { cardShape },
-                effects = { blur(blurRadius) },
+                effects = {
+                    blur(blurRadius)
+                    if (cardMeasured && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        runCatching {
+                            lens(
+                                refractionHeight = with(this) { 12.dp.toPx() },
+                                refractionAmount = with(this) { 6.dp.toPx() },
+                                depthEffect = false,
+                                chromaticAberration = false
+                            )
+                        }.onFailure { error ->
+                            if (lensFailureLogged.compareAndSet(false, true)) {
+                                Log.e("OriginGlassLab", "Lens initialization failed; retaining blur-only fallback", error)
+                            }
+                        }
+                    }
+                },
                 highlight = null,
                 shadow = null,
                 onDrawSurface = { drawRect(Color.White.copy(alpha = 0.105f)) },
-                backdropScale = 0.5f
+                backdropScale = 1f
             )
         } else {
             Modifier
@@ -198,12 +223,13 @@ private fun GlassLabScreen() {
                 .align(Alignment.Center)
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
+                .onSizeChanged { measured -> cardMeasured = measured.width > 0 && measured.height > 0 }
                 .then(glassModifier)
                 .border(1.dp, Color.White.copy(alpha = 0.38f), cardShape)
                 .padding(24.dp)
         ) {
             Text(
-                "STAGE 01",
+                "STAGE 02",
                 color = Color.White.copy(alpha = 0.64f),
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
@@ -211,14 +237,14 @@ private fun GlassLabScreen() {
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                "Frosted glass",
+                "Refractive glass",
                 color = Color.White,
                 fontSize = 25.sp,
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "This screen tests background capture and blur only. The color shapes should remain visible through the surface, but appear softened.",
+                "This screen tests measured-size lens refraction. Look for gentle bending near the rounded edges. If shader setup fails, the frosted blur remains active.",
                 color = Color.White.copy(alpha = 0.82f),
                 fontSize = 14.sp,
                 lineHeight = 21.sp
@@ -226,7 +252,7 @@ private fun GlassLabScreen() {
             Spacer(Modifier.height(20.dp))
             Text(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    "BACKDROP • BLUR ONLY"
+                    "BACKDROP • GUARDED LENS REFRACTION"
                 } else {
                     "STATIC FALLBACK • ANDROID 8–11"
                 },
