@@ -75,7 +75,7 @@ private fun GlassLabScreen() {
     val backdrop = rememberLayerBackdrop()
     val cardShape = RoundedCornerShape(30.dp)
     // Diagnostic pass: keep blur deliberately weak so refraction cannot be hidden.
-    val blurRadius = with(LocalDensity.current) { 2.dp.toPx() }
+    val blurRadius = with(LocalDensity.current) { 5.dp.toPx() }
     var cardMeasured by remember { mutableStateOf(false) }
     val lensFailureLogged = remember { AtomicBoolean(false) }
     // Slow, reversible movement makes distortion visible without adding
@@ -262,8 +262,8 @@ private fun GlassLabScreen() {
                     if (cardMeasured && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         runCatching {
                             lens(
-                                refractionHeight = with(this) { 34.dp.toPx() },
-                                refractionAmount = with(this) { 30.dp.toPx() },
+                                refractionHeight = with(this) { 20.dp.toPx() },
+                                refractionAmount = with(this) { 14.dp.toPx() },
                                 depthEffect = false,
                                 chromaticAberration = false
                             )
@@ -276,7 +276,7 @@ private fun GlassLabScreen() {
                 },
                 highlight = null,
                 shadow = null,
-                onDrawSurface = { drawRect(Color.White.copy(alpha = 0.105f)) },
+                onDrawSurface = { drawRect(Color.White.copy(alpha = 0.075f)) },
                 backdropScale = 1f
             )
         } else {
@@ -296,7 +296,7 @@ private fun GlassLabScreen() {
                 .padding(24.dp)
         ) {
             Text(
-                "STAGE 02",
+                "STAGE 03",
                 color = Color.White.copy(alpha = 0.64f),
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
@@ -304,14 +304,14 @@ private fun GlassLabScreen() {
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                "Refractive glass",
+                "Balanced liquid glass",
                 color = Color.White,
                 fontSize = 25.sp,
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "Watch the straight moving grid lines behind this panel. Frosted glass softens them; working refraction should visibly bend or shift them near the rounded edges.",
+                "A softer lens profile with restrained blur and a clearer surface. Watch the moving grid near the rounded edges to judge the balance between clarity and distortion.",
                 color = Color.White.copy(alpha = 0.82f),
                 fontSize = 14.sp,
                 lineHeight = 21.sp
@@ -319,7 +319,7 @@ private fun GlassLabScreen() {
             Spacer(Modifier.height(20.dp))
             Text(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    "LENS DIAGNOSTIC • MOVING GRID"
+                    "STAGE 03 • BALANCED REFRACTION"
                 } else {
                     "STATIC FALLBACK • ANDROID 8–11"
                 },
