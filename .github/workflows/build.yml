@@ -2,7 +2,7 @@ name: Build Release APK and AAB
 
 on:
   pull_request:
-    branches: [ main, play-store-prep/aab-workflow ]
+    branches: [ main, play-store-prep/aab-workflow, feature/liquid-glass-refractive ]
   push:
     branches: [ main, master, feature/liquid-glass-refractive ]
   workflow_dispatch:
