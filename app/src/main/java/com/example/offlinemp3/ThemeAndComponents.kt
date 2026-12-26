@@ -335,8 +335,6 @@ fun FloatingMiniPlayer(
     }
 }
 
-@Composable
-
 /**
  * ORIGIN's shared Backdrop surface. The page is captured once and this
  * component only samples that capture, avoiding a second full-screen draw.
@@ -369,10 +367,11 @@ fun Modifier.originLiquidGlass(
         highlight = null,
         shadow = null,
         onDrawSurface = { drawRect(Color.White.copy(alpha = 0.075f)) },
-        backdropScale = 0.75f
+        backdropScale = 1f
     ).border(0.8.dp, Color.White.copy(alpha = 0.24f), shape)
 }
 
+@Composable
 fun AppBottomDock(
     activeTab: AppTab,
     backdrop: LayerBackdrop,
