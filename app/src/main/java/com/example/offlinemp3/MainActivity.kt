@@ -505,7 +505,6 @@ fun OfflineMusicApp() {
                 )
             }
         }
-        }
 
         if (!showSettings && !showFolderManager) {
             Column(
