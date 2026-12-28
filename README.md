@@ -64,8 +64,7 @@ The app is built around a focused listening experience: artwork-led screens, a s
 ## App preview
 
 <p align="center">
-  <video src="https://github.com/user-attachments/assets/63ba0a2e-8e4b-4d9f-809e-ef848ec9f4d2" controls width="100%"></video>
-</p>
+  
 
 [Watch the ORIGIN promo video](https://github.com/user-attachments/assets/63ba0a2e-8e4b-4d9f-809e-ef848ec9f4d2)
 
