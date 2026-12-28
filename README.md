@@ -77,20 +77,6 @@ The app is built around a focused listening experience: artwork-led screens, a s
 - **Playback:** AndroidX Media3
 - **Design:** Dark, artwork-focused interface
 
-## Build
-
-This repository includes a GitHub Actions workflow for building the signed release APK.
-
-1. Open the repository's **Actions** tab.
-2. Select **Build Release APK**.
-3. Run the workflow on the main branch.
-4. When it finishes, open the run and download the **origin-release-apk** artifact.
-
-The workflow expects the repository's signing secrets to be configured: **KEYSTORE_BASE64** and **KEYSTORE_PASSWORD**.
-
-## Install
-
-Download the release APK artifact from a successful GitHub Actions run, extract it if needed, then install the APK on your Android device. Android may ask you to allow installation from the app you used to open the file.
 
 ## Project status
 
